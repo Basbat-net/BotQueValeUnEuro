@@ -13,10 +13,10 @@ from vision.apps.viewer.viewerState import (
     updateFramesPerSecond,
     updateStats,
 )
-from vision.blackBoxFactory import buildVisionBlackBox
 from vision.common.visionConfig import VisionConfig
 from vision.common.visionTypes import FrameInput
-from vision.geometry.boxProjection import BoxProjector
+from vision.geometry.poseTransforms import BoxProjector
+from vision.visionBlackBox import buildVisionBlackBox
 
 
 class ViewerPipeline:
