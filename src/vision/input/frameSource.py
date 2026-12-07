@@ -125,7 +125,7 @@ class FrameSource:
 
     def _computeTimestampMs(self) -> int:
         """Capture time: system clock for live sources, position for recorded data."""
-        if self.config.mode in (FrameSourceMode.CAMERA, FrameSourceMode.STREAM):
+        if self.config.mode.isLive:
             # Taken when the frame arrives, so it includes the delay of the camera driver (and of the network)
             return int(time.time() * 1000)
         if self.config.mode == FrameSourceMode.VIDEO:
