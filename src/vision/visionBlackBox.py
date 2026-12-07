@@ -54,7 +54,7 @@ class VisionBlackBox:
             details.aruco = self.arucoDetector.detect(image)
         if options.useColor:
             details.color = self.colorDetector.detect(image)
-        details.isCalibrationUsable, details.calibrationText = self._describeCalibration(image.shape[1], image.shape[0])
+        details.isCalibrationUsable, details.calibrationText = self._describeCalibration(frame)
         details.isMountMeasured = self.isMountMeasured
         if details.isCalibrationUsable:
             fusionStart: float = time.perf_counter()
@@ -66,13 +66,14 @@ class VisionBlackBox:
         details.result = VisionResult(frame.timestampMs, elapsedMs(startTime), status, stones)
         return details
 
-    def _describeCalibration(self, imageWidth: int, imageHeight: int) -> tuple[bool, str]:
+    def _describeCalibration(self, frame: FrameInput) -> tuple[bool, str]:
         """Whether the calibration fits this image size, and a text for the apps."""
         calibration = self.arucoDetector.calibration
         if calibration is None:
             return False, "NOT CALIBRATED: run cameraCalibrationApp (distances need it)"
         calibrationSize: str = f"{calibration.widthPx}x{calibration.heightPx}"
-        if (calibration.widthPx, calibration.heightPx) != (imageWidth, imageHeight):
+        if not self.arucoDetector.canEstimatePose(frame.image):
+            imageHeight, imageWidth = frame.image.shape[:2]
             return False, f"calibration made at {calibrationSize}, image is {imageWidth}x{imageHeight}: not usable"
         return True, f"calibrated at {calibrationSize} (reprojection error {calibration.reprojectionErrorPx:.2f} px)"
 
