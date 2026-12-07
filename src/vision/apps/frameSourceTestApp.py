@@ -13,7 +13,7 @@ import cv2
 
 from vision.common.configLoader import loadAppConfig
 from vision.common.visionConfig import VisionConfig
-from vision.input.frameSource import FrameSource
+from vision.input.frameInput import FrameSource
 
 
 def runFrameSourceTest(config: VisionConfig) -> None:
