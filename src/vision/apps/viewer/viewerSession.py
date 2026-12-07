@@ -6,7 +6,7 @@ from vision.apps.viewer.viewerPipeline import ViewerPipeline
 from vision.apps.viewer.viewerScreen import ViewerScreen
 from vision.apps.viewer.viewerState import ViewerFrame, ViewerState
 from vision.common.visionConfig import VisionConfig
-from vision.input.frameSource import FrameSource
+from vision.input.frameInput import FrameSource
 
 
 class ViewerSession:
