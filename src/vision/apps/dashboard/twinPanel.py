@@ -18,7 +18,7 @@ from vision.apps.dashboard.twinGeometry import (
     shadeFaces,
 )
 from vision.apps.dashboard.twinSmoother import TwinStone
-from vision.common.detectionConfig import StoneConfig
+from vision.common.visionConfig import StoneConfig
 
 
 class TwinBox:
