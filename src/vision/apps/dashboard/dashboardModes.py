@@ -7,7 +7,11 @@ always lets it go before the other one opens it.
 import logging
 
 from vision.apps.dashboard.beaconSession import BeaconSession
-from vision.apps.dashboard.beaconSources import CameraBeaconSource, SimulatedBeaconSource, loadCameraLayout
+from vision.apps.dashboard.beaconSources import (
+    CameraBeaconSource,
+    SimulatedBeaconSource,
+    loadCameraLayout,
+)
 from vision.apps.dashboard.dashboardSession import DashboardSession
 from vision.common.visionConfig import VisionConfig
 
