@@ -9,8 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from vision.common.detectionConfig import CameraMountConfig
-from vision.common.visionConfig import CameraCalibration, VisionConfig
+from vision.common.visionConfig import CameraCalibration, CameraMountConfig, VisionConfig
 from vision.simulation.boxTexture import StoneTextures, buildStoneTextures
 from vision.simulation.sceneCamera import SceneCamera, buildCameraMatrix, buildMountedCamera
 
