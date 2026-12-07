@@ -11,10 +11,9 @@ import numpy as np
 from vision.common.visionTypes import DetectionSource, VisionResult, VisionStatus
 
 
+# One ArUco marker found in the image. With the stone ID, it is one face of a stone.
 @dataclass
 class ArucoMarker:
-    """One ArUco marker found in the image. With the stone ID, it is one face of a stone."""
-
     markerId: int
     # 4 x 2 array in px, in the order of the printed code, not of the image:
     # top-left, top-right, bottom-right, bottom-left of the code, even if it is upside down
@@ -22,7 +21,7 @@ class ArucoMarker:
     centerPx: tuple[float, float]
     # Mean length of the 4 sides in px. The smaller it is, the farther the marker
     sidePx: float
-    # Phase 2b: True only when the camera is calibrated at the size of this image
+    # True only when the camera is calibrated at the size of this image
     hasPose: bool = False
     # Camera frame (x right, y down, z forward). Rotation as a Rodrigues vector, in rad
     rotationVector: tuple[float, float, float] = (0.0, 0.0, 0.0)
@@ -38,10 +37,9 @@ class ArucoMarker:
     alternativeErrorPx: float = 0.0
 
 
+# Everything the ArUco detector found in one image.
 @dataclass
 class ArucoDetection:
-    """Everything the ArUco detector found in one image."""
-
     # Markers with the stone ID: one per visible face, so one stone can give two
     stoneFaces: list[ArucoMarker] = field(default_factory=list)
     # Markers with any other ID (for example the ones of the table): not stones
@@ -51,10 +49,9 @@ class ArucoDetection:
     processingTimeMs: float = 0.0
 
 
+# One brown blob, measured as a possible stone.
 @dataclass
 class ColorCandidate:
-    """One brown blob, measured as a possible stone."""
-
     # Outline of the blob, N x 2 px
     contourPx: np.ndarray
     centerPx: tuple[float, float]
@@ -84,10 +81,9 @@ class ColorCandidate:
     rejectReason: str = ""
 
 
+# Everything the colour + shape detector found in one image.
 @dataclass
 class ColorDetection:
-    """Everything the colour + shape detector found in one image."""
-
     candidates: list[ColorCandidate] = field(default_factory=list)
     rejected: list[ColorCandidate] = field(default_factory=list)
     # Black and white picture of the pixels taken as cardboard (or label), for the apps to show
@@ -95,13 +91,12 @@ class ColorDetection:
     processingTimeMs: float = 0.0
 
 
+# One stone after the fusion, with everything the apps need to draw it in 3D.
 @dataclass
 class StoneEstimate:
-    """One stone after the fusion, with everything the apps need to draw it in 3D."""
-
-    # Centre of the box in the robot frame (x forward, y left, z up), in mm
+    # Centre of the box in the robot frame (x forward, y left, z up), in mm: 3 numbers
     centerMm: np.ndarray
-    # Columns: long side, short side and the third axis, in the robot frame
+    # 3 x 3 matrix. Columns: long side, short side and the third axis, in the robot frame
     rotation: np.ndarray
     yawDeg: float
     # False for a standing stone: its long side is vertical
@@ -117,29 +112,29 @@ class StoneEstimate:
     wasAmbiguous: bool = False
 
 
+# A stone drawn back on the picture: its 8 corners in px (see BoxProjector in
+# geometry/poseTransforms.py).
 @dataclass
 class ProjectedStone:
-    """A stone drawn back on the picture: its 8 corners in px (see geometry/boxProjection.py)."""
-
     stone: StoneEstimate
     cornersPx: np.ndarray
     # False when part of the box is behind the camera: then it is not drawn
     isInFront: bool
 
 
+# Which detectors run. The apps switch them; the robot runs both.
 @dataclass
 class PipelineOptions:
-    """Which detectors run. The apps switch them; the robot runs both."""
-
     useAruco: bool = True
     useColor: bool = True
 
 
+# What happened inside the black box for one image: the result plus everything to draw it.
 @dataclass
 class VisionDetails:
-    """What happened inside the black box for one image: the result plus everything to draw it."""
-
-    result: VisionResult = field(default_factory=lambda: VisionResult(0, 0.0, VisionStatus.NO_FRAME))
+    # Until the box runs, the result says there was no frame
+    result: VisionResult = field(
+        default_factory=lambda: VisionResult(0, 0.0, VisionStatus.NO_FRAME))
     aruco: ArucoDetection = field(default_factory=ArucoDetection)
     color: ColorDetection = field(default_factory=ColorDetection)
     # Stones in the robot frame. Filled even when the camera mount is not measured
