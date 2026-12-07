@@ -3,7 +3,7 @@
 Diagrams of `src/vision/`, from the big picture to the details.
 They are written in [Mermaid](https://mermaid.js.org/): GitHub draws them, and so does VS Code with a Markdown preview that supports Mermaid.
 
-> Checked against the code on 2026-11-23 (phases 1 to 5 done, phase 6 without hardware, branch `vision`).
+> Checked against the code on 2026-12-07 (control part joined and rewritten, section 8; branch `vision`).
 > When `src/vision/` changes, these files change in the same branch.
 
 **The other files of this folder:**
@@ -62,7 +62,7 @@ flowchart TD
     mainApps["apps/*.py<br/>visionApp, calibration, synthetic video"] --> factory
     stream["apps/stream<br/>MJPEG video sender"] --> input
     link["apps/link<br/>robot relay, test receiver"] --> output
-    factory["blackBoxFactory.py<br/>builds the box from the config"] --> box["visionBlackBox.py"]
+    factory["buildVisionBlackBox<br/>builds the box from the config"] --> box["visionBlackBox.py"]
     box --> aruco["aruco/"] & color["color/"] & fusion["fusion/"]
     color --> geometry["geometry/"]
     fusion --> geometry
@@ -131,16 +131,16 @@ What each field means since phases 2b to 4 (in the robot frame: x forward, y lef
 
 ## 4. How the configuration is loaded
 
-`common/configLoader.py`. A missing key keeps its default; an unknown key or a wrong type stops the app and says which one. Since phase 3 the sections are split in three files: `visionConfig.py` (frame source, calibration board, ArUco, viewer and the whole `VisionConfig`), `detectionConfig.py` (stone, camera mount, colour, fusion) and `outputConfig.py` (output, video sender). Any `Enum` is written in the JSON as its text (`"mode": "stream"`, `"transport": "udp"`).
+`common/configLoader.py`. A missing key keeps its default; an unknown key or a wrong type stops the app and says which one. Every section lives in `common/visionConfig.py` (frame source, calibration board, ArUco, stone, camera mount, colour, fusion, output, video sender, viewer, the whole `VisionConfig` and the camera calibration). Any `Enum` is written in the JSON as its text (`"mode": "stream"`, `"transport": "udp"`).
 
 ```mermaid
 flowchart TD
     start(["An app starts: main()"]) --> appConfig["loadAppConfig(path)<br/>path given, else first argument,<br/>else config/visionConfig.json"]
-    appConfig --> loadConfig["loadVisionConfig(path)<br/>starts from the defaults"]
+    appConfig --> loadConfig["step 1 of loadAppConfig<br/>starts from the defaults"]
     loadConfig --> readJson{"readJsonFile:<br/>exists, readable,<br/>a JSON object?"}
     readJson -- "no" --> failed(["False: the app stops<br/>and logs the reason"])
     readJson -- "yes" --> apply["applyJsonValues for the top level and<br/>the 10 sections: frameSource, calibrationBoard,<br/>aruco, viewer, stone, cameraMount, color,<br/>fusion, output, sender"]
-    apply --> convert{"convertJsonValue, per key:<br/>known key and right type?<br/>an Enum: one of its texts?"}
+    apply --> convert{"applyJsonValues, per key:<br/>known key and right type?<br/>an Enum: one of its texts?"}
     convert -- "yes" --> stored["value stored"]
     convert -- "no" --> rejected["logged as an error,<br/>default kept"]
     stored --> paths["resolveVisionPath:<br/>relative paths from vision/"]
@@ -154,7 +154,7 @@ The dashboard writes back too: `saveConfigSection` replaces only the colour rang
 
 ## 5. Reading images
 
-`input/frameSource.py` gives one image at a time from a camera, a video, a folder or a **stream** (a URL, opened with a time limit so a dead sender never blocks). `input/latestFrameReader.py` reads it in a thread:
+`input/frameInput.py` holds both parts. `FrameSource` gives one image at a time from a camera, a video, a folder or a **stream** (a URL, opened with a time limit so a dead sender never blocks). `LatestFrameReader` reads it in a thread:
 
 ```mermaid
 sequenceDiagram
@@ -172,7 +172,7 @@ sequenceDiagram
             source-->>reader: a frame
             Note over reader: waits until the main loop takes it (none dropped)
         else the stream was cut
-            reader->>source: reconnect(), then wait reconnectDelayMs
+            reader->>source: close() and open() again, then wait reconnectDelayMs if it fails
         end
     end
     main->>reader: takeLatest(wait)
@@ -209,6 +209,23 @@ flowchart TD
 ## 7. How it was tested (without any real stone)
 
 There is no box, printed code or calibrated camera yet, so everything is tested on **synthetic scenes** (`simulation/`): a pinhole camera with its own look-at maths (it does not use `geometry/`, so a sign error cannot hide in both), stones drawn face by face with a depth buffer, JPEG, noise, blur and lens distortion. `pytest ../tests/vision` runs 81 tests; the main numbers are in each file of this folder. What only the real hardware can tell is listed in the team notes (calibration at the stream resolution, the real code size, the camera mount, the brown of the real mat, motion blur, Wi-Fi delay).
+
+## 8. Files joined on 2026-12-07 (control part)
+
+After the team review, the part that runs on the robot went from 21 to 14 files, each rewritten so it reads top to bottom: the comment of each function above its `def`, a helper used only once written inside its caller as a numbered section, at most 100 columns. The behaviour did not change: everything the control computes on the 450 frames of the synthetic demo, the demo video and a dashboard capture are the same, byte for byte, before and after. Where each old file went:
+
+| Before | Now | Where its code is |
+|---|---|---|
+| `common/detectionConfig.py` | `common/visionConfig.py` | Section "Detection": stone, camera mount, colour, fusion |
+| `common/outputConfig.py` | `common/visionConfig.py` | Section "Output": output and video sender |
+| `input/frameSource.py` | `input/frameInput.py` | `FrameSource` (`reconnect()` is now `close()` + `open()`) |
+| `input/latestFrameReader.py` | `input/frameInput.py` | `LatestFrameReader` and `buildLatestFrameReader` |
+| `color/blobFloorGeometry.py` | `color/colorShapeDetector.py` | `_measureFloor` and `_placeOnFloor` |
+| `geometry/boxProjection.py` | `geometry/poseTransforms.py` | `BoxProjector`, `buildBoxCorners`, `listBoxEdges` (section 1) |
+| `blackBoxFactory.py` | `visionBlackBox.py` | `buildVisionBlackBox` |
+| `output/messageCodec.py` | `output/resultPublisher.py` | Steps 1 and 2 of `ResultPublisher.send`; `decodeResult` is gone (the tests use `decodeMessage`) |
+
+Helpers that now are sections of their caller: `loadVisionConfig` and `convertJsonValue` (in `loadAppConfig` and `applyJsonValues`), `_loadDictionary`, `_buildMarker` and `_estimatePose` (ArUco detector), `buildMask`, `_findLabelPixels`, `_measureBlob` and `_judgeCandidate` (`ColorShapeDetector.detect`), `markerCorners` and `tableUncertaintyMm` (`locateTable`, `fitTablePose`), `fitFace` and `groupFaces` (`BeaconMapper.observe`), `_buildFaceStone`, `_groupFaces` and `_mergeGroup` (`StoneFusion.merge`), `_buildColorStones` and `_joinColorPieces` (`_attachColor`), `_describeCalibration` (`processWithDetails`) and `robotToCameraPoints` (`BoxProjector.projectStone`). The tests went from 105 to 81: the ones of single helpers and the repeated ones were removed, with no line of the control left uncovered.
 
 ## How to keep these files right
 
