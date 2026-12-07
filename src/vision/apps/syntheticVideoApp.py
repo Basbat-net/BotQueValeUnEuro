@@ -12,7 +12,12 @@ import argparse
 
 import numpy as np
 
-from vision.simulation.demoScript import DemoTimeline, buildDemoBoxes, buildDemoOptions, describeTruth
+from vision.simulation.demoScript import (
+    DemoTimeline,
+    buildDemoBoxes,
+    buildDemoOptions,
+    describeTruth,
+)
 from vision.simulation.demoWriter import DemoWriter
 from vision.simulation.sceneRenderer import renderScene
 from vision.simulation.sceneSetup import SceneSetup, SceneSetupConfig, buildSceneSetup
