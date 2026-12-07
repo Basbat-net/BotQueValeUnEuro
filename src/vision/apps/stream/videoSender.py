@@ -11,7 +11,7 @@ import cv2
 
 from vision.apps.stream.mjpegServer import MjpegServer
 from vision.common.visionConfig import VisionConfig
-from vision.input.frameSource import FrameSource
+from vision.input.frameInput import FrameSource
 
 
 class VideoSender:
