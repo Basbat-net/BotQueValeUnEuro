@@ -209,19 +209,7 @@ def saveCameraCalibration(filePath: str, calibration: CameraCalibration) -> bool
 
 def saveVisionConfig(filePath: str, config: VisionConfig) -> bool:
     """Writes a whole config as JSON: each section (a dataclass) as its fields, each mode (Enum) as its text."""
-    temporaryPath: str = filePath + ".tmp"
-    try:
-        # Recovery only: a full disk or a read-only folder must not end the program.
-        # Written aside and then renamed: a failure halfway never leaves a broken config
-        with open(temporaryPath, "w", encoding="utf-8") as jsonFile:
-            json.dump(config, jsonFile, indent=2,
-                      default=lambda value: value.value if hasattr(type(value), "__members__") else vars(value))
-            jsonFile.write("\n")
-        os.replace(temporaryPath, filePath)
-    except OSError as error:
-        logging.error("could not write %s: %s", filePath, error)
-        return False
-    return True
+    return _writeConfig(filePath, config)
 
 
 def saveConfigSection(filePath: str, sectionName: str, values: dict) -> bool:
@@ -238,14 +226,24 @@ def saveConfigSection(filePath: str, sectionName: str, values: dict) -> bool:
         return False
     section.update(values)
     content[sectionName] = section
-    temporaryPath: str = filePath + ".tmp"
+    return _writeConfig(filePath, content)
+
+
+def _writeConfig(filePath: str, content: VisionConfig | dict) -> bool:
+    """Replace the config only after the complete JSON has been written."""
+    temporaryPath: str = f"{filePath}.{os.urandom(8).hex()}.tmp"
     try:
-        # Recovery only: a read-only file must not end the program. Written aside, then renamed
-        with open(temporaryPath, "w", encoding="utf-8") as jsonFile:
-            json.dump(content, jsonFile, indent=2)
+        with open(temporaryPath, "x", encoding="utf-8") as jsonFile:
+            json.dump(content, jsonFile, indent=2,
+                      default=lambda value: value.value if hasattr(type(value), "__members__") else vars(value))
             jsonFile.write("\n")
         os.replace(temporaryPath, filePath)
     except OSError as error:
         logging.error("could not write %s: %s", filePath, error)
+        if os.path.isfile(temporaryPath) and not isinstance(error, FileExistsError):
+            try:
+                os.remove(temporaryPath)
+            except OSError as cleanupError:
+                logging.warning("could not remove %s: %s", temporaryPath, cleanupError)
         return False
     return True
