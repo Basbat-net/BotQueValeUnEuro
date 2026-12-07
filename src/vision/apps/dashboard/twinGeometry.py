@@ -6,9 +6,9 @@ and a black square code on top of it, a hair outside the face so they are drawn 
 
 import numpy as np
 
-from vision.common.detectionConfig import StoneConfig
+from vision.common.visionConfig import StoneConfig
 from vision.common.visionTypes import DetectionSource
-from vision.geometry.boxProjection import buildBoxCorners, listBoxEdges
+from vision.geometry.poseTransforms import buildBoxCorners, listBoxEdges
 
 
 def buildBoxMesh(centerMm: np.ndarray, rotation: np.ndarray, stone: StoneConfig) -> tuple[np.ndarray, np.ndarray]:
