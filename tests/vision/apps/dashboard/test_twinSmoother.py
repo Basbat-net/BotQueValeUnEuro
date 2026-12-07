@@ -6,8 +6,8 @@ import numpy as np
 
 from vision.apps.dashboard.twinGeometry import buildBoxMesh, buildLabelMesh
 from vision.apps.dashboard.twinSmoother import TwinSmoother, buildBoxSymmetries
-from vision.common.detectionConfig import StoneConfig
 from vision.common.detectionTypes import StoneEstimate
+from vision.common.visionConfig import StoneConfig
 from vision.common.visionTypes import DetectionSource
 
 
