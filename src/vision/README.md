@@ -5,6 +5,22 @@ in the robot frame and sent to the robot as a small binary message.
 The module works as a black box: one image in, one list of stones out. The data contract is in `common/visionTypes.py`.
 How it works, with diagrams: `docs/vision/howVisionWorks.md` and the files next to it.
 
+## Beacon map (simulation only)
+
+A second, separate path: a fixed webcam on a beacon support finds the piles of stones on the table. It draws each pile
+as the footprint of its bottom stone, with its count (`3`, or `≥1` when something may be on top), its centre (X, Y)
+and its distance from the back corner of the yellow side, in mm. It places the camera with the floor ArUco 20-23 and
+withholds coordinates when they do not give a reliable pose. It is not part of the contract yet.
+
+```bash
+python3 -m vision.apps.dashboard.dashboardApp --beacons    # Qt: simulated webcam on the left, table map on the right
+python3 -m vision.apps.dashboard.dashboardApp --beacons camera   # the same with the webcam of the config (calibrate it first)
+python3 -m vision.apps.beaconEvaluationApp                 # accuracy table by zone (near, middle, far)
+```
+
+How it works, the count rules, the accuracy in simulation and what is missing before a real webcam:
+`docs/vision/howBeaconMapWorks.md`.
+
 ## Install
 
 Needs Python 3.12 or newer (numpy 2.5 asks for it; JetPack 6 on a Jetson ships Python 3.10, so there numpy and
@@ -61,7 +77,8 @@ Relative paths inside the config file are resolved from the `vision/` folder.
 | App | What it does |
 |---|---|
 | `python3 -m vision.apps.visionApp` | **The final program**: images in, results out to the robot. No screen. Ctrl+C stops it |
-| `python3 -m vision.apps.dashboard.dashboardApp` | Dashboard: picture, 3D twin, stone table, colour tuning (`docs/vision/howDashboardWorks.md`) |
+| `python3 -m vision.apps.dashboard.dashboardApp` | Dashboard: picture, 3D twin, stone table, colour tuning (`docs/vision/howDashboardWorks.md`). With `--beacons`, the beacon map (`--beacons camera` with the real webcam); a button switches between both modes |
+| `python3 -m vision.apps.beaconEvaluationApp` | Accuracy of the beacon map in simulation, by zone (`docs/vision/howBeaconMapWorks.md`) |
 | `python3 -m vision.apps.viewer.visionViewerApp` | OpenCV viewer: the same drawings, no Qt (keys: `h`) |
 | `python3 -m vision.apps.cameraCalibrationApp` | Calibrates the camera with a chessboard and, after asking, saves `config/cameraCalibration.json` |
 | `python3 -m vision.apps.frameSourceTestApp` | Opens the image source and prints size and frames per second |
@@ -71,6 +88,7 @@ Relative paths inside the config file are resolved from the `vision/` folder.
 | `python3 -m vision.apps.link.resultReceiverApp` | Stands in for the ESP32: decodes and checks the messages |
 
 A config file with an unknown key or a value of the wrong type is rejected, and the error says which one.
+The beacon map reads only `config/beaconDemo.json`.
 
 ## Configuration
 
@@ -89,12 +107,17 @@ A config file with an unknown key or a value of the wrong type is rejected, and 
 | `sender` | Port, JPEG quality and rate of the video sender |
 | `viewer` | Recordings folder, demo playback rate and the smoothing of the 3D twin |
 
+`config/beaconDemo.json` holds the beacon map: `layout` (table, surveyed floor markers, limits of trust), `simulator`
+(the synthetic webcam), `evaluation` (pairing radius and distance zones) and `cameraLayout` (what was measured for a
+test with a real webcam, on top of `layout`). Table in `docs/vision/howBeaconMapWorks.md`.
+
 ## Tests
 
 From `src/`: `python3 -m pytest ../tests/vision`. They use scenes drawn by the computer (`simulation/`), so they need no
 camera and no screen. They check the geometry against numbers worked out by hand, the pose and the colour detector
 against the known truth of each scene, the fusion, the black box statuses, the message bytes (frozen) and the links
-(UDP on 127.0.0.1, serial on pyserial's `loop://`).
+(UDP on 127.0.0.1, serial on pyserial's `loop://`). For the beacon map, they check the position and count of each pile,
+that unreliable references withhold coordinates, and the Qt panel without a screen.
 
 ## Folders
 
@@ -104,10 +127,10 @@ against the known truth of each scene, the fusion, the black box statuses, the m
 | `input/` | Image source (camera, video, folder, stream) and the reader thread that keeps the newest image |
 | `aruco/` | ArUco detector and its pose in mm |
 | `color/` | Colour + shape detector, and the measure of a blob on the floor |
-| `geometry/` | Camera to robot, and stones back on the picture |
-| `fusion/` | Merges both detectors into stones |
+| `geometry/` | Camera to robot, stones back on the picture, and where a beacon camera is on the table |
+| `fusion/` | Merges both detectors into stones; turns what a beacon sees into piles |
 | `visionBlackBox.py`, `blackBoxFactory.py` | The black box and the place where it is built |
 | `output/` | The message to the robot and the transports |
-| `simulation/` | Synthetic scenes for the tests and the demo |
-| `apps/` | Programs: `visionApp`, `dashboard/`, `viewer/`, `link/`, `stream/`, calibration, synthetic demo |
+| `simulation/` | Synthetic scenes for the tests and the demos, robot camera and beacon |
+| `apps/` | Programs: `visionApp`, `dashboard/`, `viewer/`, `link/`, `stream/`, calibration, synthetic demo, beacon evaluation |
 | `config/` | Parameters and camera calibration |
