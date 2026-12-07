@@ -1,0 +1,105 @@
+{
+  "layout": {
+    "widthMm": 3000,
+    "depthMm": 2000,
+    "boxLengthMm": 320,
+    "boxWidthMm": 110,
+    "floorMarkerSideMm": 100,
+    "stoneMarkerSideMm": 80,
+    "markerThresholdConstant": 4,
+    "floorCenters": {
+      "20": [
+        600,
+        600
+      ],
+      "21": [
+        2400,
+        600
+      ],
+      "22": [
+        600,
+        1400
+      ],
+      "23": [
+        2400,
+        1400
+      ]
+    },
+    "maxLevels": 3,
+    "maxCalibrationErrorPx": 2,
+    "maxFaceErrorPx": 2,
+    "groupRadiusMm": 48,
+    "cellMm": 50,
+    "floorBgr": [
+      110,
+      125,
+      105
+    ],
+    "lineBgr": [
+      80,
+      90,
+      75
+    ],
+    "floorTolerance": 12,
+    "groupYawDeg": 20,
+    "cornerNoisePx": 0.5,
+    "maxTableUncertaintyMm": 15,
+    "uncertaintyGridMm": 500
+  },
+  "simulator": {
+    "imageSize": [
+      1440,
+      810
+    ],
+    "horizontalFovDeg": 78,
+    "cameraPosition": [
+      -94,
+      -1000,
+      970
+    ],
+    "cameraTarget": [
+      1350,
+      -1000,
+      0
+    ],
+    "labelSideMm": 104,
+    "stoneMarkerId": 13,
+    "texturePxPerMm": 2,
+    "textureSeed": 42,
+    "noiseSigma": 0.8,
+    "jpegQuality": 95,
+    "renderSeed": 16,
+    "floorTagBorderRatio": 0.12
+  },
+  "evaluation": {
+    "matchRadiusMm": 80,
+    "zoneLimitsMm": [
+      1200,
+      2200
+    ]
+  },
+  "cameraLayout": {
+    "widthMm": 3000,
+    "depthMm": 2000,
+    "floorCenters": {
+      "20": [
+        600,
+        600
+      ],
+      "21": [
+        2400,
+        600
+      ],
+      "22": [
+        600,
+        1400
+      ],
+      "23": [
+        2400,
+        1400
+      ]
+    },
+    "floorMarkerSideMm": 100,
+    "stoneMarkerSideMm": 80
+  }
+}
