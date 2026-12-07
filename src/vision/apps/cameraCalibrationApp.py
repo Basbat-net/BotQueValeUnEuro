@@ -21,7 +21,7 @@ from vision.common.visionConfig import (
     FrameSourceMode,
     VisionConfig,
 )
-from vision.input.frameSource import FrameSource
+from vision.input.frameInput import FrameSource
 
 
 def buildBoardPoints(board: CalibrationBoardConfig) -> np.ndarray:
