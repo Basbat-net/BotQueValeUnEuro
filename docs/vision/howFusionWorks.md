@@ -1,6 +1,6 @@
 # How the fusion and the black box work
 
-`fusion/stoneFusion.py`, `visionBlackBox.py` and `blackBoxFactory.py`. The only part of the module that knows there are two detectors.
+`fusion/stoneFusion.py` and `visionBlackBox.py` (the box, and `buildVisionBlackBox`, which builds it from the config). The only part of the module that knows there are two detectors.
 
 > Checked against the code on 2026-11-23.
 
