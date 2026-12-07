@@ -51,7 +51,7 @@ flowchart TD
     session["dashboardSession.py<br/>timer, buttons, keys, record, snapshot"] --> pipeline & window
     pipeline["dashboardPipeline.py (no Qt)<br/>reader thread + black box + smoothing"] --> viewerPipeline["apps/viewer/viewerPipeline.py<br/>black box + projected wire boxes"]
     pipeline --> smoother["twinSmoother.py (no Qt)<br/>tracks, smoothing, ghosts"]
-    pipeline --> reader["input/latestFrameReader.py"]
+    pipeline --> reader["input/frameInput.py"]
     window["dashboardWindow.py<br/>layout and toolbar"] --> camera["cameraPanel.py"] & twin["twinPanel.py<br/>OpenGL boxes"] & stones["stonesPanel.py<br/>cards, table, legend"] & colorPanel["colorTuningPanel.py"]
     twin --> geometry["twinGeometry.py (no Qt)<br/>triangles, shading, colours"]
     camera --> drawings["apps/viewer/viewerDrawing.py<br/>the same drawings as the viewer"]
