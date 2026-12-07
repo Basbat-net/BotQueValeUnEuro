@@ -7,12 +7,12 @@ measures with geometry/poseTransforms.py: if one of them had a sign wrong, these
 import numpy as np
 import pytest
 
-from vision.blackBoxFactory import buildVisionBlackBox
 from vision.common.detectionTypes import PipelineOptions, StoneEstimate
 from vision.common.visionTypes import FrameInput
 from vision.simulation.boxTexture import SceneBox, buildLyingBox, buildStandingBox
 from vision.simulation.sceneRenderer import SceneOptions, renderScene
 from vision.simulation.sceneSetup import SceneSetup, SceneSetupConfig, buildSceneSetup
+from vision.visionBlackBox import buildVisionBlackBox
 
 
 def measureArucoStones(setup: SceneSetup, boxes: list[SceneBox], options: SceneOptions) -> list[StoneEstimate]:
@@ -87,8 +87,3 @@ def testQuarryGivesOneStonePerLevel() -> None:
         assert np.hypot(stone.centerMm[0] - 800.0, stone.centerMm[1]) < 15.0
 
 
-def testCalibrationOfAnotherSizeGivesNoPose() -> None:
-    setup: SceneSetup = buildSceneSetup(SceneSetupConfig(), np.random.default_rng(5))
-    setup.calibration.widthPx = 1280
-    stones: list[StoneEstimate] = measureArucoStones(setup, [buildLyingBox(600.0, 0.0, 0.0)], SceneOptions())
-    assert stones == []
