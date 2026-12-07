@@ -20,9 +20,9 @@ flowchart LR
     webcam --> image
     image --> detect["ArucoStoneDetector.detect<br/>(the same detector as the robot)"]:::done
     detect -- "floor markers 20-23" --> locate["locateTable<br/>camera pose + uncertainty"]:::done
-    detect -- "stone markers 13" --> fit["fitFace<br/>each face at its level"]:::done
+    detect -- "stone markers 13" --> fit["observe, step 3<br/>each face at its level"]:::done
     locate --> fit
-    fit --> group["groupFaces<br/>faces to piles"]:::done
+    fit --> group["observe, steps 7-8<br/>faces to piles"]:::done
     locate --> floor["visibleFloor<br/>seen / unknown cells"]:::done
     group --> obs["BeaconObservation<br/>camera ID, time, pose, piles, floor"]:::done
     floor --> obs
@@ -40,10 +40,10 @@ The origin is the back corner of the yellow side; X goes towards blue. There are
 
 | Frame | Y points | Used by |
 |---|---|---|
-| Internal (right-handed, Z up) | away from the public, so table points have Y ≤ 0 | `beaconTable.py`, `fitFace`, the simulator |
+| Internal (right-handed, Z up) | away from the public, so table points have Y ≤ 0 | `beaconTable.py`, the face fit of `BeaconMapper.observe`, the simulator |
 | Displayed, as on the table plan | towards the public | `Pile`, `Placement`, the map and the evaluation |
 
-The change of sign happens in only two places: `markerCorners` (floor markers in) and `groupFaces` (piles out). A pile is drawn as the 320 × 110 mm footprint of its bottom stone, turned by its yaw.
+The change of sign happens in only two places: `locateTable` (floor markers in) and the last step of `BeaconMapper.observe` (piles out). A pile is drawn as the 320 × 110 mm footprint of its bottom stone, turned by its yaw.
 
 ## 3. Where the camera is: `locateTable`
 
@@ -65,13 +65,13 @@ flowchart TD
     leave --> unique{"exactly one of the 4 tries is good?"}
     unique -- "yes" --> pose(["TablePose"])
     unique -- "no" --> refuse
-    corners -- "yes" --> unc["tableUncertaintyMm"]
+    corners -- "yes" --> unc["uncertainty of the pose<br/>(fitTablePose, steps 3-5)"]
     unc --> small{"≤ maxTableUncertaintyMm?"}
     small -- "yes" --> pose
     small -- "no" --> retry
 ```
 
-**`tableUncertaintyMm`, in words.** If each corner is read with an error of `cornerNoisePx` (0.5 px), how far could a point of the floor move? The derivative of the projected corners with respect to the 6 numbers of the pose (`J`, given by `cv2.projectPoints`) gives the covariance of the pose: noise² · (JᵀJ)⁻¹. Then, for a grid of floor points that the camera sees (`uncertaintyGridMm`), `floorPoints` finds each one again from its pixel with the pose moved a little, and that turns the covariance into mm on the floor. The worst point is the result (1σ).
+**The uncertainty of the pose, in words** (`fitTablePose`, steps 3 to 5). If each corner is read with an error of `cornerNoisePx` (0.5 px), how far could a point of the floor move? The derivative of the projected corners with respect to the 6 numbers of the pose (`J`, given by `cv2.projectPoints`) gives the covariance of the pose: noise² · (JᵀJ)⁻¹. Then, for a grid of floor points that the camera sees (`uncertaintyGridMm`), `floorPoints` finds each one again from its pixel with the pose moved a little, and that turns the covariance into mm on the floor. The worst point is the result (1σ).
 
 | Floor markers seen (simulation) | Uncertainty on the floor (1σ) | Result with the 15 mm limit |
 |---|---|---|
@@ -83,7 +83,7 @@ The dashboard prints the figure in its status bar. Without a pose there are no p
 
 ## 4. From faces to piles
 
-### `fitFace`: each marker at its level
+### Each marker at its level (`BeaconMapper.observe`, steps 3 to 6)
 
 A stone marker could be on the top face or on a side (code upright or upside down), on level 0, 1 or 2. Seen from one oblique camera, the four corners are compatible with all of them, but only one gives a square of the real marker size (`stoneMarkerSideMm`) that projects back onto the read corners.
 
@@ -103,7 +103,7 @@ flowchart TD
 
 The face gives the **centre of the base** of its stone: from the centre of the face, half a stone width (55 mm) inwards, keeping only X and Y. Projecting the marker straight onto the floor would shift a high stone away from the camera; this is why the level matters.
 
-### `groupFaces`: faces to piles, and the count
+### Faces to piles, and the count (`BeaconMapper.observe`, steps 7 and 8)
 
 Faces closer than `groupRadiusMm` with a long side within `groupYawDeg` are the same pile: repeated faces of one stone, or stones of one pile. Two piles that touch stay apart because their centres are 110 mm away.
 
@@ -141,7 +141,7 @@ flowchart TD
     panel --> mapper
     overlay --> viewerDraw["apps/viewer/detectionOverlay<br/>+ hudOverlay"]
     overlay --> mapper["fusion/beaconMap"]
-    sources --> reader["input/latestFrameReader"]
+    sources --> reader["input/frameInput"]
     sources --> scenes["simulation/beaconScenes"]
     sources --> table
     evaluation["apps/beaconEvaluationApp"] --> mapper
