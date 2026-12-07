@@ -6,8 +6,12 @@ ArUco markers, colour blobs, the wire boxes of the stones and the status bar.
 
 import numpy as np
 
-from vision.apps.viewer.arucoOverlay import buildThresholdView, drawArucoDetection
-from vision.apps.viewer.colorOverlay import buildMaskView, drawColorDetection
+from vision.apps.viewer.detectionOverlay import (
+    buildMaskView,
+    buildThresholdView,
+    drawArucoDetection,
+    drawColorDetection,
+)
 from vision.apps.viewer.hudOverlay import (
     DrawStyle,
     addStatusBar,
@@ -23,15 +27,17 @@ from vision.apps.viewer.viewerState import ViewerFrame, ViewerMode, ViewerState
 def drawViewerFrame(image: np.ndarray, viewerFrame: ViewerFrame, state: ViewerState) -> np.ndarray:
     """Returns a new picture: the image (or a debug view of it) with the detections and the status bar."""
     style: DrawStyle = buildDrawStyle(image.shape[1])
-    canvas: np.ndarray = drawDetections(image, viewerFrame, state)
+    canvas: np.ndarray = drawDetections(image, viewerFrame, state, style)
     if state.showHelp:
         drawHelp(canvas, style)
     return addStatusBar(canvas, buildStatusLines(viewerFrame, state, image, style), style)
 
 
-def drawDetections(image: np.ndarray, viewerFrame: ViewerFrame, state: ViewerState) -> np.ndarray:
+def drawDetections(image: np.ndarray, viewerFrame: ViewerFrame, state: ViewerState,
+                   style: DrawStyle | None = None) -> np.ndarray:
     """The picture with what the detectors found, without the status bar (the dashboard has its own panels)."""
-    style: DrawStyle = buildDrawStyle(image.shape[1])
+    if style is None:
+        style = buildDrawStyle(image.shape[1])
     canvas: np.ndarray = buildBackground(image, viewerFrame, state, style)
     if state.mode in (ViewerMode.COLOR, ViewerMode.BOTH):
         drawColorDetection(canvas, viewerFrame.details.color, state.showRejected, style)
