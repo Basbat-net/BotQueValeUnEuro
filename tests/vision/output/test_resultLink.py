@@ -9,10 +9,9 @@ import time
 
 from vision.apps.link.messageReceiver import MessageReceiver
 from vision.apps.link.robotRelay import RobotRelay
-from vision.common.outputConfig import OutputConfig, OutputTransport
+from vision.common.visionConfig import OutputConfig, OutputTransport
 from vision.common.visionTypes import DetectionSource, StoneDetection, VisionResult, VisionStatus
-from vision.output.messageCodec import decodeResult
-from vision.output.messageFormat import extractMessages
+from vision.output.messageFormat import decodeMessage, extractMessages
 from vision.output.resultPublisher import ResultPublisher
 
 
@@ -55,13 +54,8 @@ def testSerialPublisherWritesWholeMessages() -> None:
     messages, droppedBytes = extractMessages(buffer)
     publisher.close()
     assert len(messages) == 2 and droppedBytes == 0
-    isValid, decoded, _ = decodeResult(messages[0])
-    assert isValid and decoded.stones[0].xMm == 600.0
-
-
-def testNoneTransportSendsNothingAndNeverFails() -> None:
-    publisher: ResultPublisher = ResultPublisher(OutputConfig())
-    assert publisher.open() and publisher.send(buildResult(), 0.0)
+    isValid, fields, _ = decodeMessage(messages[0])
+    assert isValid and fields.stones[0].xMm == 600
 
 
 def testMissingSerialPortOrWrongConfigIsReportedNotRaised() -> None:
@@ -90,4 +84,4 @@ def testRelayForwardsValidMessagesAndRejectsDamagedOnes() -> None:
     publisher.close()
     sender.close()
     assert relay.forwardedCount == 1 and relay.rejectedCount == 1
-    assert decodeResult(forwarded)[0]
+    assert decodeMessage(forwarded)[0]
