@@ -10,7 +10,7 @@ import logging
 import time
 
 from vision.blackBoxFactory import buildVisionBlackBox
-from vision.common.visionConfig import FrameSourceMode, VisionConfig
+from vision.common.visionConfig import VisionConfig
 from vision.input.latestFrameReader import LatestFrameReader, buildLatestFrameReader
 from vision.output.resultPublisher import ResultPublisher
 
@@ -68,7 +68,7 @@ class VisionRunner:
         result = self.blackBox.process(frame)
         processingAgeMs: float = (time.perf_counter() - arrivalTime) * 1000
         # Live sources carry the wall clock of arrival: the age also counts the wait in the reader
-        isLive: bool = self.config.frameSource.mode in (FrameSourceMode.CAMERA, FrameSourceMode.STREAM)
+        isLive: bool = self.config.frameSource.mode.isLive
         ageMs: float = time.time() * 1000 - frame.timestampMs if isLive else processingAgeMs
         self.publisher.send(result, max(ageMs, processingAgeMs))
         self.windowFrames += 1
