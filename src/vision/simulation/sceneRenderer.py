@@ -32,6 +32,7 @@ class SceneOptions:
     noiseSigma: float = 0.0
     # 0 keeps the perfect picture; 1 to 100 saves and reads it back as a JPEG of that quality
     jpegQuality: int = 0
+    floorDecals: list[tuple[np.ndarray, np.ndarray]] = field(default_factory=list)
 
 
 def renderScene(camera: SceneCamera, boxes: list[SceneBox], textures: StoneTextures, options: SceneOptions,
@@ -39,6 +40,10 @@ def renderScene(camera: SceneCamera, boxes: list[SceneBox], textures: StoneTextu
     """Returns the BGR picture of the boxes on the floor seen from the camera."""
     raysCamera: np.ndarray = buildPixelRays(camera)
     image, depth = renderFloor(camera, raysCamera, options)
+    if options.floorDecals:
+        depth *= 1.000001  # Let coplanar printed marks pass the depth test before boxes.
+        for corners, texture in options.floorDecals:
+            drawFace(image, depth, camera, raysCamera, (corners, np.array([0, 0, 1]), texture))
     textureByKind: dict[str, np.ndarray] = {
         "labelled": textures.labelledFace,
         "covered": textures.coveredFace,
