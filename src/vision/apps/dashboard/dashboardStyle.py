@@ -4,7 +4,8 @@ All colours live here, so the 2D view, the 3D twin and the panels speak the same
 green = ArUco, orange = colour only, cyan = both detectors, grey = lost (ghost), yellow = selected.
 """
 
-from pyqtgraph.Qt import QtWidgets
+import pyqtgraph as pg
+from pyqtgraph.Qt import QtCore, QtWidgets
 
 
 class DashboardColors:
@@ -23,6 +24,13 @@ class DashboardColors:
     aruco: str = "#4cd964"
     color: str = "#ff9500"
     both: str = "#22c3e6"
+    # Beacon map: seen floor, unknown floor, piles with an exact count and with a lower bound
+    floorSeen: str = "#d0e5de"
+    floorUnknown: str = "#5c666e"
+    pileExact: str = "#ecab48"
+    pileLowerBound: str = "#efcfa1"
+    pileEdge: str = "#4b371f"
+    pileText: str = "#171c21"
 
 
 def buildStyleSheet() -> str:
@@ -60,3 +68,12 @@ def applyStyle(application: QtWidgets.QApplication) -> None:
     """Applies the dark theme to every window of the application."""
     application.setStyle("Fusion")
     application.setStyleSheet(buildStyleSheet())
+
+
+def createDashboardApplication() -> QtWidgets.QApplication:
+    # pyqtgraph reuses shader programs after a robot window has been closed.
+    QtCore.QCoreApplication.setAttribute(QtCore.Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+    application = pg.mkQApp("Vision dashboard")
+    pg.setConfigOptions(antialias=True, imageAxisOrder="row-major")
+    applyStyle(application)
+    return application
