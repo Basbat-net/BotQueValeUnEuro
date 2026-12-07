@@ -15,6 +15,7 @@ They are written in [Mermaid](https://mermaid.js.org/): GitHub draws them, and s
 | `howOutputWorks.md` | The message to the robot, the transports, the video stream and the relay of the Raspberry |
 | `visionMessage.md` | The byte table of the message, for whoever writes the ESP32 side |
 | `howDashboardWorks.md` | The dashboard (Qt, with the 3D twin) and the OpenCV viewer |
+| `howBeaconMapWorks.md` | The map of piles seen by a fixed beacon camera (simulation only for now) |
 
 **Legend:** green = exists today · white = outside the vision code (hardware, other subprojects).
 
