@@ -7,7 +7,12 @@ import time
 from dataclasses import dataclass, field
 from enum import Enum
 
-from vision.common.detectionTypes import ArucoDetection, PipelineOptions, ProjectedStone, VisionDetails
+from vision.common.detectionTypes import (
+    ArucoDetection,
+    PipelineOptions,
+    ProjectedStone,
+    VisionDetails,
+)
 
 
 class ViewerMode(Enum):
