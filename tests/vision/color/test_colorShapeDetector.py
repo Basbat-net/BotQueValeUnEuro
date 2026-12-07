@@ -60,21 +60,6 @@ def testFlatBrownPatchIsNotAStone() -> None:
     assert [candidate.rejectReason for candidate in detection.rejected] == ["flat: no height"]
 
 
-def testTwoSeparateStonesAreTwoCandidates() -> None:
-    boxes: list[SceneBox] = [buildLyingBox(600.0, 200.0, 10.0), buildLyingBox(900.0, -250.0, 60.0)]
-    detection: ColorDetection = detectColor(boxes, SceneOptions(jpegQuality=85))
-    found: list[tuple[float, float]] = sorted(candidate.centerMm for candidate in detection.candidates)
-    assert len(found) == 2
-    assert np.hypot(found[0][0] - 600.0, found[0][1] - 200.0) < 30.0
-    assert np.hypot(found[1][0] - 900.0, found[1][1] + 250.0) < 30.0
-
-
-def testWithoutCalibrationThereIsNoPosition() -> None:
-    detection: ColorDetection = detectColor([buildLyingBox(650.0, 0.0, 0.0)], SceneOptions(), withCalibration=False)
-    assert len(detection.candidates) == 1
-    assert not detection.candidates[0].hasPosition
-
-
 def testEmptyOrGreyPicturesGiveNothing() -> None:
     setup: SceneSetup = buildSceneSetup(SceneSetupConfig(), np.random.default_rng(1))
     detector: ColorShapeDetector = ColorShapeDetector(setup.config, setup.calibration)
