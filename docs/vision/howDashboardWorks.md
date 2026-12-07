@@ -9,9 +9,9 @@ Two tools to see what the vision finds. Neither runs on the robot.
 | Needs | `requirements-dashboard.txt`; on Ubuntu X11, once `sudo apt install libxcb-cursor0` | Nothing more than the robot code |
 | Use it | To understand, demo and tune | Where Qt is not installed (a Jetson with a screen) |
 
-Both use the same drawings (`apps/viewer/arucoOverlay.py`, `colorOverlay.py`, `poseOverlay.py`) and the same keys.
+Both use the same drawings (`apps/viewer/detectionOverlay.py`, `poseOverlay.py`) and the same keys.
 
-> Checked against the code on 2026-11-23.
+> Checked against the code on 2026-12-05 (beacon mode added).
 
 ## 1. The dashboard window
 
@@ -39,11 +39,15 @@ Both use the same drawings (`apps/viewer/arucoOverlay.py`, `colorOverlay.py`, `p
 
 ## 2. Files and who uses whom
 
+`--beacons` opens the beacon map instead of the robot view (`--beacons camera` with the webcam of the config), and a toolbar button switches between both: `dashboardModes.py` closes one window and opens the other. With the webcam, the mode that has it lets it go before the other one opens it. The robot mode needs its usual config (a camera or the demo).
+
 No Qt class is subclassed (team rule): every window part is built from Qt widgets and connected with Qt's own signals.
 
 ```mermaid
 flowchart TD
-    app["dashboardApp.py<br/>main: config, Qt app, style"] --> session
+    app["dashboardApp.py<br/>main: config, Qt app, style"] --> modes["dashboardModes.py<br/>robot or beacon mode, one window at a time"]
+    modes --> session
+    modes --> beacon["beaconSession.py, beaconSources.py, beaconPanel.py<br/>beacon map, see howBeaconMapWorks.md"]
     session["dashboardSession.py<br/>timer, buttons, keys, record, snapshot"] --> pipeline & window
     pipeline["dashboardPipeline.py (no Qt)<br/>reader thread + black box + smoothing"] --> viewerPipeline["apps/viewer/viewerPipeline.py<br/>black box + projected wire boxes"]
     pipeline --> smoother["twinSmoother.py (no Qt)<br/>tracks, smoothing, ghosts"]
@@ -54,7 +58,7 @@ flowchart TD
     app & stones --> theme["dashboardStyle.py<br/>dark theme, colours"]
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#1b1b1b
-    class app,session,pipeline,viewerPipeline,smoother,reader,window,camera,twin,stones,colorPanel,geometry,drawings,theme done
+    class app,modes,beacon,session,pipeline,viewerPipeline,smoother,reader,window,camera,twin,stones,colorPanel,geometry,drawings,theme done
 ```
 
 ## 3. One turn of the dashboard
@@ -94,6 +98,6 @@ Updated in phase 3: it runs the black box (`viewerPipeline.py`), draws the colou
 
 ## 6. How it was checked
 
-- `tests/vision/apps/dashboard/`: the smoothing, the triangles of the boxes and the dashboard pipeline (reading, refresh on a change of mode while paused), without a screen.
+- `tests/vision/apps/dashboard/`: the beacon panel (scene change while rendering, pile selection), the smoothing, the triangles of the boxes and the dashboard pipeline (reading, refresh on a change of mode while paused), without a screen.
 - On a real X11 screen, a script drove the window (mode change, mask view, pick a colour with a click, save it, rejected view, table selection, snapshot) and saved a picture of the window after each step.
 - With the synthetic demo: 30 pictures/s shown, about 11 ms of processing per picture.
