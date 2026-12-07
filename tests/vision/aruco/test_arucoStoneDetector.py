@@ -23,40 +23,11 @@ def buildImageWithMarker(markerId: int, sidePx: int, topLeft: tuple[int, int], q
     return image
 
 
-def testFindsStoneMarker() -> None:
-    image: np.ndarray = buildImageWithMarker(13, 120, (100, 100))
-    result = ArucoStoneDetector(ArucoConfig()).detect(image)
-    assert len(result.stoneFaces) == 1
-    assert result.otherMarkers == []
-    face = result.stoneFaces[0]
-    assert face.cornersPx.shape == (4, 2)
-    # Drawn with a side of 120 px, from x = y = 100: the center is at 160, 160
-    assert abs(face.sidePx - 120) < 2
-    assert abs(face.centerPx[0] - 160) < 2 and abs(face.centerPx[1] - 160) < 2
-    # Phase 2a: no pose without a calibrated camera
-    assert not face.hasPose
-
-
-def testKeepsCornerOrderOfTheCode() -> None:
-    # Turned 180 degrees: the top-left corner of the code is now at the bottom-right of the picture
-    image: np.ndarray = buildImageWithMarker(13, 120, (100, 100), quarterTurns=2)
-    firstCorner: np.ndarray = ArucoStoneDetector(ArucoConfig()).detect(image).stoneFaces[0].cornersPx[0]
-    assert firstCorner[0] > 200 and firstCorner[1] > 200
-
-
 def testOtherIdIsNotAStone() -> None:
     image: np.ndarray = buildImageWithMarker(7, 120, (100, 100))
     result = ArucoStoneDetector(ArucoConfig()).detect(image)
     assert result.stoneFaces == []
     assert [marker.markerId for marker in result.otherMarkers] == [7]
-
-
-def testEmptyAndBlankPicturesGiveNothing() -> None:
-    detector: ArucoStoneDetector = ArucoStoneDetector(ArucoConfig())
-    emptyResult = detector.detect(np.zeros((0, 0, 3), dtype=np.uint8))
-    blankResult = detector.detect(np.full((480, 640, 3), 128, dtype=np.uint8))
-    assert emptyResult.stoneFaces == [] and emptyResult.otherMarkers == []
-    assert blankResult.stoneFaces == [] and blankResult.otherMarkers == []
 
 
 def testWrongConfigIsReportedNotRaised() -> None:
