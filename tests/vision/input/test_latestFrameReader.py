@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from vision.common.visionConfig import FrameSourceConfig, FrameSourceMode
-from vision.input.latestFrameReader import LatestFrameReader, buildLatestFrameReader
+from vision.input.frameInput import LatestFrameReader, buildLatestFrameReader
 
 
 def takeEverything(reader: LatestFrameReader) -> list[int]:
