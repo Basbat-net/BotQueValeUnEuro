@@ -123,13 +123,13 @@ that unreliable references withhold coordinates, and the Qt panel without a scre
 
 | Folder | Content |
 |---|---|
-| `common/` | Contract, internal types, configuration (3 files) and JSON loading |
+| `common/` | Contract, internal types, configuration (one file) and JSON loading |
 | `input/` | Image source (camera, video, folder, stream) and the reader thread that keeps the newest image |
 | `aruco/` | ArUco detector and its pose in mm |
 | `color/` | Colour + shape detector, and the measure of a blob on the floor |
 | `geometry/` | Camera to robot, stones back on the picture, and where a beacon camera is on the table |
 | `fusion/` | Merges both detectors into stones; turns what a beacon sees into piles |
-| `visionBlackBox.py`, `blackBoxFactory.py` | The black box and the place where it is built |
+| `visionBlackBox.py` | The black box and `buildVisionBlackBox`, the place where it is built |
 | `output/` | The message to the robot and the transports |
 | `simulation/` | Synthetic scenes for the tests and the demos, robot camera and beacon |
 | `apps/` | Programs: `visionApp`, `dashboard/`, `viewer/`, `link/`, `stream/`, calibration, synthetic demo, beacon evaluation |
