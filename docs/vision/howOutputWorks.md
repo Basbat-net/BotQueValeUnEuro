@@ -31,7 +31,7 @@ Binary, little-endian, version 1. The byte table for the ESP32 is in `visionMess
 
 ```mermaid
 flowchart LR
-    result["VisionResult"] --> codec["messageCodec.buildMessageFields<br/>mm and tenths of a degree as whole numbers,<br/>% of confidence, enum codes,<br/>nearest maxStones only"]
+    result["VisionResult"] --> codec["ResultPublisher.send, steps 1-2<br/>mm and tenths of a degree as whole numbers,<br/>% of confidence, enum codes,<br/>nearest maxStones only"]
     codec --> format["messageFormat.encodeMessage<br/>values held to what each field can hold,<br/>counter and timestamp wrap,<br/>CRC-16/CCITT-FALSE at the end"]
     format --> bytes(["bytes"])
 ```
