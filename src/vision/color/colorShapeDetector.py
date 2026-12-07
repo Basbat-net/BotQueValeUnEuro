@@ -16,7 +16,7 @@ import numpy as np
 
 from vision.color.blobFloorGeometry import BlobFloorGeometry
 from vision.common.detectionTypes import ColorCandidate, ColorDetection
-from vision.common.visionConfig import CameraCalibration, VisionConfig
+from vision.common.visionConfig import CameraCalibration, VisionConfig, calibrationFitsImage
 
 
 class ColorShapeDetector:
@@ -37,7 +37,7 @@ class ColorShapeDetector:
         mask, labelMask = self.buildMask(image)
         result.maskPx = mask
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        canMeasureFloor: bool = self._canMeasureFloor(image)
+        canMeasureFloor: bool = calibrationFitsImage(self.calibration, image.shape[1], image.shape[0])
         for contour in contours:
             if cv2.contourArea(contour) < self.config.color.minAreaPx:
                 continue
@@ -95,13 +95,6 @@ class ColorShapeDetector:
             if len(touchedBrown) > 0 and areaPx <= brownStats[touchedBrown, cv2.CC_STAT_AREA].sum():
                 labelMask[area][isThisWhite] = 255
         return labelMask
-
-    def _canMeasureFloor(self, image: np.ndarray) -> bool:
-        """True if the calibration was made at the size of this image."""
-        if self.calibration is None:
-            return False
-        imageHeight, imageWidth = image.shape[:2]
-        return (self.calibration.widthPx, self.calibration.heightPx) == (imageWidth, imageHeight)
 
     def _measureBlob(self, contourPx: np.ndarray, labelMask: np.ndarray) -> ColorCandidate:
         """Area, centre, solidity and how much of the blob is label."""
