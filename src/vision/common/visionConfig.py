@@ -25,6 +25,11 @@ class FrameSourceMode(Enum):
     # Images sent by the robot over the network (MJPEG over HTTP, RTSP...): a cut is a failure, not an end
     STREAM = "stream"
 
+    @property
+    def isLive(self) -> bool:
+        """Whether frames arrive in real time from a camera or network stream."""
+        return self in (FrameSourceMode.CAMERA, FrameSourceMode.STREAM)
+
 
 class MarkerAxis(Enum):
     """Axis of the printed code that runs along the 320 mm side of the stone."""
@@ -150,3 +155,8 @@ class CameraCalibration:
     widthPx: int
     heightPx: int
     reprojectionErrorPx: float
+
+
+def calibrationFitsImage(calibration: CameraCalibration | None, widthPx: int, heightPx: int) -> bool:
+    """Whether the camera was calibrated at this image resolution."""
+    return calibration is not None and (calibration.widthPx, calibration.heightPx) == (widthPx, heightPx)
