@@ -56,7 +56,7 @@ Found while testing: on a side face seen at an angle, the **wrong** pose had the
 
 ## 3. Colour + shape
 
-`color/colorShapeDetector.py` finds the blobs; `color/blobFloorGeometry.py` measures them on the floor.
+`color/colorShapeDetector.py` finds the blobs (`detect`) and measures them on the floor (`_measureFloor` and `_placeOnFloor`).
 
 ```mermaid
 flowchart TD
@@ -69,7 +69,7 @@ flowchart TD
     blobs --> shape["solidity = area / convex hull area"]
     shape --> calibrated{"calibrated?"}
     calibrated -- "no" --> judge
-    calibrated -- "yes" --> floor["blobFloorGeometry.measure:<br/>bottom edge on the floor, depth,<br/>yaw, centre, height, pile levels"]
+    calibrated -- "yes" --> floor["_measureFloor:<br/>bottom edge on the floor, depth,<br/>yaw, centre, height, pile levels"]
     floor --> judge{"score = 35 % solidity + 45 % size + 20 % label<br/>irregular? flat? score below minScore?"}
     judge -- "passes" --> accepted(["candidate"])
     judge -- "fails" --> rejected(["rejected, with the reason (debug)"])
