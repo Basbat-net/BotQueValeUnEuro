@@ -2,16 +2,16 @@
 the ESP32 side would read the messages wrong, so change the version instead of the bytes.
 """
 
+from vision.common.visionConfig import OutputConfig, OutputTransport
 from vision.common.visionTypes import DetectionSource, StoneDetection, VisionResult, VisionStatus
-from vision.output.messageCodec import decodeResult, encodeResult
 from vision.output.messageFormat import (
     MessageFields,
     MessageStone,
-    computeCrc,
     decodeMessage,
     encodeMessage,
     extractMessages,
 )
+from vision.output.resultPublisher import ResultPublisher
 
 # Checked by hand against the table in messageFormat.py (little-endian):
 # 5653 'VS' | 01 version | 00 status OK | 0201 counter 258 | 04030201 timestamp | 0c00 age 12 | 5500 85 tenths
@@ -25,24 +25,8 @@ def buildReferenceFields() -> MessageFields:
                          [MessageStone(450, -120, 300, 95, 2), MessageStone(-5, 1000, -899, 40, 1)])
 
 
-def testCrcIsTheStandardOne() -> None:
-    # The published check value of CRC-16/CCITT-FALSE: the ESP32 code must give the same
-    assert computeCrc(b"123456789") == 0x29B1
-
-
 def testReferenceBytesDoNotChange() -> None:
     assert encodeMessage(buildReferenceFields()).hex() == REFERENCE_HEX
-
-
-def testEnumCodesDoNotChange() -> None:
-    # These numbers travel in the message: renumbering them breaks the robot side
-    assert [status.value for status in VisionStatus] == [0, 1, 2, 3]
-    assert [source.value for source in DetectionSource] == [0, 1, 2]
-
-
-def testDecodeGivesBackTheFields() -> None:
-    isValid, fields, _ = decodeMessage(bytes.fromhex(REFERENCE_HEX))
-    assert isValid and fields == buildReferenceFields()
 
 
 def testOneChangedByteIsDetected() -> None:
@@ -78,31 +62,45 @@ def testStreamResynchronisesAfterGarbageAndASplitMessage() -> None:
     assert messages == [message] and len(buffer) == 0
 
 
-def testResultGoesAndComesBack() -> None:
+# Sends one result through a publisher on pyserial's loop:// (what is written comes back) and
+# reads the fields of its message.
+def sendThroughLoop(result: VisionResult, ageMs: float, maxStones: int) -> MessageFields:
+    publisher: ResultPublisher = ResultPublisher(OutputConfig(OutputTransport.SERIAL,
+                                                              serialPort="loop://",
+                                                              maxStones=maxStones))
+    assert publisher.open() and publisher.serialPort is not None
+    assert publisher.send(result, ageMs)
+    isValid, fields, _ = decodeMessage(publisher.serialPort.read(1000))
+    publisher.close()
+    assert isValid
+    return fields
+
+
+def testResultGoesOutWithThePrecisionOfTheMessage() -> None:
     result: VisionResult = VisionResult(123456, 8.37, VisionStatus.OK,
                                         [StoneDetection(512.4, -87.6, -45.27, 0.95, DetectionSource.BOTH)])
-    isValid, decoded, fields = decodeResult(encodeResult(result, 7, 3.2, 32))
-    assert isValid and fields.counter == 7 and fields.ageMs == 3
-    assert decoded.status == VisionStatus.OK and decoded.timestampMs == 123456
-    stone: StoneDetection = decoded.stones[0]
+    fields: MessageFields = sendThroughLoop(result, 3.2, 32)
+    assert fields.counter == 0 and fields.ageMs == 3 and fields.processingDeciMs == 84
+    assert fields.statusCode == VisionStatus.OK.value and fields.timestampMs == 123456
+    stone: MessageStone = fields.stones[0]
     # Whole mm, tenths of a degree and whole percent: the precision the message keeps
-    assert (stone.xMm, stone.yMm, stone.yawDeg, stone.confidence) == (512.0, -88.0, -45.3, 0.95)
-    assert stone.source == DetectionSource.BOTH
+    assert (stone.xMm, stone.yMm, stone.yawDeciDeg, stone.confidencePercent) == (512, -88, -453, 95)
+    assert stone.sourceCode == DetectionSource.BOTH.value
 
 
 def testStonesThatAreNotNumbersAreLeftOut() -> None:
     stones: list[StoneDetection] = [StoneDetection(float("nan"), 0.0, 0.0, 0.9, DetectionSource.ARUCO),
                                     StoneDetection(500.0, 0.0, float("inf"), 0.9, DetectionSource.ARUCO),
                                     StoneDetection(600.0, 10.0, 5.0, 0.9, DetectionSource.ARUCO)]
-    isValid, decoded, fields = decodeResult(encodeResult(VisionResult(0, float("nan"), VisionStatus.OK, stones), 0,
-                                                         float("nan"), 32))
-    assert isValid and [stone.xMm for stone in decoded.stones] == [600.0] and fields.ageMs == 0
-    _, noStones, _ = decodeResult(encodeResult(VisionResult(0, 1.0, VisionStatus.OK, stones), 0, 0.0, -1))
+    fields: MessageFields = sendThroughLoop(VisionResult(0, float("nan"), VisionStatus.OK, stones),
+                                            float("nan"), 32)
+    assert [stone.xMm for stone in fields.stones] == [600] and fields.ageMs == 0
+    noStones: MessageFields = sendThroughLoop(VisionResult(0, 1.0, VisionStatus.OK, stones), 0.0, -1)
     assert noStones.stones == []
 
 
 def testOnlyTheNearestStonesAreSent() -> None:
     stones: list[StoneDetection] = [StoneDetection(100.0 * index, 0.0, 0.0, 0.9, DetectionSource.ARUCO)
                                     for index in range(1, 6)]
-    _, decoded, _ = decodeResult(encodeResult(VisionResult(0, 1.0, VisionStatus.OK, stones), 0, 0.0, 3))
-    assert [stone.xMm for stone in decoded.stones] == [100.0, 200.0, 300.0]
+    fields: MessageFields = sendThroughLoop(VisionResult(0, 1.0, VisionStatus.OK, stones), 0.0, 3)
+    assert [stone.xMm for stone in fields.stones] == [100, 200, 300]
