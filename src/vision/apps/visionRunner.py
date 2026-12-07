@@ -9,10 +9,10 @@ without a screen: images per second, processing time, how many stones and how ma
 import logging
 import time
 
-from vision.blackBoxFactory import buildVisionBlackBox
 from vision.common.visionConfig import VisionConfig
-from vision.input.latestFrameReader import LatestFrameReader, buildLatestFrameReader
+from vision.input.frameInput import LatestFrameReader, buildLatestFrameReader
 from vision.output.resultPublisher import ResultPublisher
+from vision.visionBlackBox import buildVisionBlackBox
 
 
 class VisionRunner:
