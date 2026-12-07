@@ -8,7 +8,7 @@ import numpy as np
 from vision.common.configLoader import loadCameraCalibration
 from vision.common.visionConfig import CameraCalibration, VisionConfig
 from vision.geometry.beaconTable import loadProfile
-from vision.input.latestFrameReader import LatestFrameReader, buildLatestFrameReader
+from vision.input.frameInput import LatestFrameReader, buildLatestFrameReader
 from vision.simulation.beaconScenes import BeaconSimulator
 
 
