@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 from pyqtgraph.Qt import QtCore, QtWidgets
 
-from vision.common.detectionConfig import ColorConfig
+from vision.common.visionConfig import ColorConfig
 
 
 class ColorTuningPanel:
