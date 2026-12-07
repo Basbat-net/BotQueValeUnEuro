@@ -10,7 +10,7 @@ import numpy as np
 from vision.apps.viewer.hudOverlay import DrawStyle, putBoxedText
 from vision.common.detectionTypes import ProjectedStone
 from vision.common.visionTypes import DetectionSource
-from vision.geometry.boxProjection import listBoxEdges
+from vision.geometry.poseTransforms import listBoxEdges
 
 
 def sourceColor(source: DetectionSource, style: DrawStyle) -> tuple[int, int, int]:
