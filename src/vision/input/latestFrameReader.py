@@ -23,7 +23,7 @@ class LatestFrameReader:
 
     def __init__(self, frameSource: FrameSource, playbackFramesPerSecond: float = 0.0) -> None:
         self.frameSource: FrameSource = frameSource
-        self.isLive: bool = frameSource.config.mode in (FrameSourceMode.CAMERA, FrameSourceMode.STREAM)
+        self.isLive: bool = frameSource.config.mode.isLive
         self.playbackFramesPerSecond: float = playbackFramesPerSecond
         # One lock and its signal for everything the two threads share
         self.condition: threading.Condition = threading.Condition()
@@ -128,7 +128,7 @@ class LatestFrameReader:
         mode: FrameSourceMode = self.frameSource.config.mode
         if mode == FrameSourceMode.IMAGES:
             return self.isRunning
-        if mode not in (FrameSourceMode.STREAM, FrameSourceMode.CAMERA):
+        if not mode.isLive:
             self.hasFailed = True
             return False
         # Opening again waits at most streamTimeoutMs. A refused connection fails at once:
