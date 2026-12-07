@@ -15,65 +15,50 @@ import numpy as np
 from vision.common.visionConfig import CameraCalibration, VisionConfig
 
 
+# Turns a path relative to the vision/ folder into an absolute one.
+# Absolute paths and empty paths (a setting that is not used) are returned unchanged.
 def resolveVisionPath(path: str) -> str:
-    """Turns a path relative to the vision/ folder into an absolute one.
-
-    Absolute paths and empty paths (a setting that is not used) are returned unchanged.
-    """
     if path == "" or os.path.isabs(path):
         return path
+    # This file is in vision/common/: two folders up is vision/
     visionFolder: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(visionFolder, path)
 
 
+# Reads a JSON file that must hold an object {...}.
+# Returns (isRead, content); a missing, unreadable or invalid file gives (False, {}).
 def readJsonFile(filePath: str) -> tuple[bool, dict]:
-    """Returns (isRead, content). A missing, unreadable or invalid file gives (False, {})."""
+    # 1. The file must exist
     if not os.path.isfile(filePath):
         logging.warning("file not found: %s", filePath)
         return False, {}
+
+    # 2. Read it. Recovery only: a broken or wrongly encoded file is reported, not propagated.
+    #    utf-8-sig also reads the files that some Windows editors save with a BOM
     try:
-        # Recovery only: a broken or wrongly encoded file is reported, not propagated.
-        # utf-8-sig also reads the files that some Windows editors save with a BOM
         with open(filePath, encoding="utf-8-sig") as jsonFile:
             content: object = json.load(jsonFile)
     except (OSError, ValueError) as error:
         logging.warning("cannot read %s: %s", filePath, error)
         return False, {}
+
+    # 3. Only an object has named sections
     if not isinstance(content, dict):
         logging.warning("%s: the file must hold a JSON object {...}", filePath)
         return False, {}
     return True, content
 
 
-def convertJsonValue(value: object, defaultValue: object) -> tuple[bool, object]:
-    """Checks a JSON value against the type of the default it replaces. Returns (isValid, value)."""
-    # An Enum (frame source mode, transport...) is written in the JSON as its text value.
-    # Every Enum class has __members__: checking it avoids one more import (team rule: at most 6)
-    if hasattr(type(defaultValue), "__members__"):
-        enumType: type = type(defaultValue)
-        # The type checker cannot know enumType is an Enum class (checked just above), hence the ignore
-        allowedTexts: list[object] = [member.value for member in enumType]  # pyright: ignore[reportGeneralTypeIssues]
-        if value in allowedTexts:
-            return True, enumType(value)
-        return False, value
-    # bool goes before int because in Python True is also an int
-    if isinstance(defaultValue, bool) or isinstance(value, bool):
-        return isinstance(defaultValue, bool) and isinstance(value, bool), value
-    # JSON writes 25.0 as 25: an int is accepted where a float is expected
-    if isinstance(defaultValue, float) and isinstance(value, int):
-        return True, float(value)
-    return isinstance(value, type(defaultValue)), value
-
-
+# Copies the values of one JSON section onto a config dataclass, checking each one against
+# the type of the default it replaces. An unknown key or a value of the wrong type is reported
+# and keeps its default. Returns False if any value was rejected.
 def applyJsonValues(target: object, jsonValues: object, sectionName: str) -> bool:
-    """Copies the values of one JSON section onto a config dataclass, checking each one.
-
-    An unknown key or a value of the wrong type is reported and keeps its default.
-    Returns False if any value was rejected.
-    """
+    # 1. A section must be an object
     if not isinstance(jsonValues, dict):
         logging.error("%s: expected a JSON object {...}", sectionName)
         return False
+
+    # 2. Each key must exist in the dataclass
     currentValues: dict = vars(target)
     isValid: bool = True
     for key, value in jsonValues.items():
@@ -81,7 +66,31 @@ def applyJsonValues(target: object, jsonValues: object, sectionName: str) -> boo
             logging.error("%s: unknown key '%s'", sectionName, key)
             isValid = False
             continue
-        isAccepted, convertedValue = convertJsonValue(value, currentValues[key])
+
+        # 3. Each value must have the type of its default
+        defaultValue: object = currentValues[key]
+        convertedValue: object = value
+        if hasattr(type(defaultValue), "__members__"):
+            # An Enum (frame source mode, transport...) is written in the JSON as its text value.
+            # Every Enum class has __members__: checking it avoids one more import
+            enumType: type = type(defaultValue)
+            # The type checker cannot know enumType is an Enum class (checked just above)
+            enumMembers: list = list(enumType)  # pyright: ignore[reportArgumentType]
+            allowedTexts: list[object] = [member.value for member in enumMembers]
+            isAccepted: bool = value in allowedTexts
+            if isAccepted:
+                convertedValue = enumType(value)
+        elif isinstance(defaultValue, bool) or isinstance(value, bool):
+            # bool goes before int because in Python True is also an int
+            isAccepted = isinstance(defaultValue, bool) and isinstance(value, bool)
+        elif isinstance(defaultValue, float) and isinstance(value, int):
+            # JSON writes 25.0 as 25: an int is accepted where a float is expected
+            isAccepted = True
+            convertedValue = float(value)
+        else:
+            isAccepted = isinstance(value, type(defaultValue))
+
+        # 4. Keep the value, or report it and keep the default
         if isAccepted:
             setattr(target, key, convertedValue)
         else:
@@ -90,42 +99,8 @@ def applyJsonValues(target: object, jsonValues: object, sectionName: str) -> boo
     return isValid
 
 
-def loadVisionConfig(filePath: str) -> tuple[bool, VisionConfig]:
-    """Builds the configuration from the JSON file. Missing keys keep their default value.
-
-    Returns False if the file cannot be read or holds an unknown key or a wrong value.
-    """
-    config: VisionConfig = VisionConfig()
-    isRead, content = readJsonFile(filePath)
-    if not isRead:
-        return False, config
-    sections: dict = {
-        "frameSource": config.frameSource,
-        "calibrationBoard": config.calibrationBoard,
-        "aruco": config.aruco,
-        "viewer": config.viewer,
-        "stone": config.stone,
-        "cameraMount": config.cameraMount,
-        "color": config.color,
-        "fusion": config.fusion,
-        "output": config.output,
-        "sender": config.sender,
-    }
-    topLevelValues: dict = {key: value for key, value in content.items() if key not in sections}
-    isValid: bool = applyJsonValues(config, topLevelValues, "config")
-    for sectionName, section in sections.items():
-        isValid = applyJsonValues(section, content.get(sectionName, {}), sectionName) and isValid
-    # Resolved from vision/, so they do not depend on the folder the app is launched from
-    config.calibrationFilePath = resolveVisionPath(config.calibrationFilePath)
-    config.frameSource.videoPath = resolveVisionPath(config.frameSource.videoPath)
-    config.frameSource.imagesFolder = resolveVisionPath(config.frameSource.imagesFolder)
-    # The recordings go outside the repo, so a path starting with ~ (home folder) is accepted
-    config.viewer.recordingsFolder = resolveVisionPath(os.path.expanduser(config.viewer.recordingsFolder))
-    return isValid, config
-
-
+# The config file given by the app, else the first command line argument, else the default.
 def chooseConfigPath(argumentPath: str = "") -> str:
-    """The config file given by the app, else the first command line argument, else the default one."""
     if argumentPath != "":
         return argumentPath
     # Options such as --screenshot are not a config path
@@ -134,71 +109,106 @@ def chooseConfigPath(argumentPath: str = "") -> str:
     return resolveVisionPath("config/visionConfig.json")
 
 
+# Common start of every app: logging, the config file and the screen check.
+# configPath empty means: the first command line argument, or config/visionConfig.json.
+# Missing keys keep their default value. Returns False if the file cannot be read or holds an
+# unknown key or a wrong value (the config is still returned, with the defaults).
 def loadAppConfig(configPath: str = "") -> tuple[bool, VisionConfig]:
-    """Common start of every app: logging, config file and screen check.
-
-    configPath empty means: the first command line argument, or config/visionConfig.json.
-    """
+    # 1. Logging, the config path and reading the JSON file
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     chosenPath: str = chooseConfigPath(configPath)
-    isLoaded, config = loadVisionConfig(chosenPath)
-    if not isLoaded:
+    config: VisionConfig = VisionConfig()
+    isRead, content = readJsonFile(chosenPath)
+    if not isRead:
         logging.error("could not use the config file: %s", chosenPath)
         return False, config
-    # On Linux without a screen (the robot over SSH) cv2.imshow kills the program
-    hasScreen: bool = os.environ.get("DISPLAY", "") != "" or os.environ.get("WAYLAND_DISPLAY", "") != ""
+
+    # 2. Top-level values, then every section
+    sections: dict = {"frameSource": config.frameSource,
+                      "calibrationBoard": config.calibrationBoard,
+                      "aruco": config.aruco,
+                      "viewer": config.viewer,
+                      "stone": config.stone,
+                      "cameraMount": config.cameraMount,
+                      "color": config.color,
+                      "fusion": config.fusion,
+                      "output": config.output,
+                      "sender": config.sender}
+    topLevelValues: dict = {key: value for key, value in content.items() if key not in sections}
+    isValid: bool = applyJsonValues(config, topLevelValues, "config")
+    # applyJsonValues goes first: "and" would skip it after the first error, and every wrong
+    # key of every section must be logged at once
+    for sectionName, section in sections.items():
+        isValid = applyJsonValues(section, content.get(sectionName, {}), sectionName) and isValid
+
+    # 3. Paths resolved from vision/, so they do not depend on the folder the app is launched
+    #    from. The recordings go outside the repo, so a path starting with ~ is accepted.
+    #    Only then the result of step 2 is checked: even a rejected config is returned with its
+    #    paths resolved
+    config.calibrationFilePath = resolveVisionPath(config.calibrationFilePath)
+    config.frameSource.videoPath = resolveVisionPath(config.frameSource.videoPath)
+    config.frameSource.imagesFolder = resolveVisionPath(config.frameSource.imagesFolder)
+    recordingsFolder: str = os.path.expanduser(config.viewer.recordingsFolder)
+    config.viewer.recordingsFolder = resolveVisionPath(recordingsFolder)
+    if not isValid:
+        logging.error("could not use the config file: %s", chosenPath)
+        return False, config
+
+    # 4. No window without a screen: on Linux over SSH (the robot) cv2.imshow kills the program
+    hasScreen: bool = (os.environ.get("DISPLAY", "") != ""
+                       or os.environ.get("WAYLAND_DISPLAY", "") != "")
     if config.showWindow and sys.platform.startswith("linux") and not hasScreen:
         logging.warning("no screen found: showWindow turned off")
         config.showWindow = False
     return True, config
 
 
+# Reads the camera matrix and distortion saved by the calibration app.
+# On failure the calibration is empty (widthPx 0): never use it when the flag is False.
 def loadCameraCalibration(filePath: str) -> tuple[bool, CameraCalibration]:
-    """Reads the camera matrix and distortion saved by the calibration app.
-
-    On failure the calibration is empty (widthPx 0): never use it when the flag is False.
-    """
+    # 1. The file must hold every key
     emptyCalibration: CameraCalibration = CameraCalibration(np.eye(3), np.zeros(5), 0, 0, 0.0)
-    requiredKeys: tuple[str, ...] = (
-        "cameraMatrix",
-        "distCoeffs",
-        "widthPx",
-        "heightPx",
-        "reprojectionErrorPx",
-    )
+    requiredKeys: tuple[str, ...] = ("cameraMatrix",
+                                     "distCoeffs",
+                                     "widthPx",
+                                     "heightPx",
+                                     "reprojectionErrorPx")
     isRead, content = readJsonFile(filePath)
     if not isRead or not all(key in content for key in requiredKeys):
         logging.warning("no complete calibration in %s", filePath)
         return False, emptyCalibration
+
+    # 2. Numbers. Recovery only: a file edited by hand may hold text or null instead of numbers.
+    #    OpenCV may save distCoeffs as 1 x 5: flatten() takes both forms
     try:
-        # Recovery only: a file edited by hand may hold text or null instead of numbers
         calibration: CameraCalibration = CameraCalibration(
             cameraMatrix=np.array(content["cameraMatrix"], dtype=np.float64),
             distCoeffs=np.array(content["distCoeffs"], dtype=np.float64).flatten(),
             widthPx=int(content["widthPx"]),
             heightPx=int(content["heightPx"]),
-            reprojectionErrorPx=float(content["reprojectionErrorPx"]),
-        )
+            reprojectionErrorPx=float(content["reprojectionErrorPx"]))
     except (TypeError, ValueError):
         logging.warning("%s: the calibration values are not numbers", filePath)
         return False, emptyCalibration
+
+    # 3. The shapes OpenCV expects
     if calibration.cameraMatrix.shape != (3, 3) or calibration.distCoeffs.shape != (5,):
         logging.warning("%s: expected a 3x3 matrix and 5 distortion values", filePath)
         return False, emptyCalibration
     return True, calibration
 
 
+# Writes the calibration as JSON. Returns False if the file cannot be written.
 def saveCameraCalibration(filePath: str, calibration: CameraCalibration) -> bool:
-    """Writes the calibration as JSON. Returns False if the file cannot be written."""
-    content: dict = {
-        "cameraMatrix": calibration.cameraMatrix.tolist(),
-        "distCoeffs": calibration.distCoeffs.tolist(),
-        "widthPx": calibration.widthPx,
-        "heightPx": calibration.heightPx,
-        "reprojectionErrorPx": calibration.reprojectionErrorPx,
-    }
+    # 1. The calibration as plain JSON values
+    content: dict = {"cameraMatrix": calibration.cameraMatrix.tolist(),
+                     "distCoeffs": calibration.distCoeffs.tolist(),
+                     "widthPx": calibration.widthPx,
+                     "heightPx": calibration.heightPx,
+                     "reprojectionErrorPx": calibration.reprojectionErrorPx}
+
+    # 2. Write it. Recovery only: a missing or read-only folder must not end the program
     try:
-        # Recovery only: a missing or read-only folder must not end the program
         with open(filePath, "w", encoding="utf-8") as jsonFile:
             json.dump(content, jsonFile, indent=2)
     except OSError as error:
@@ -207,19 +217,21 @@ def saveCameraCalibration(filePath: str, calibration: CameraCalibration) -> bool
     return True
 
 
+# Writes a whole config as JSON: each section (a dataclass) as its fields, each mode (Enum)
+# as its text. Returns False if the file cannot be written.
 def saveVisionConfig(filePath: str, config: VisionConfig) -> bool:
-    """Writes a whole config as JSON: each section (a dataclass) as its fields, each mode (Enum) as its text."""
     return _writeConfig(filePath, config)
 
 
+# Replaces some keys of one section of a config file and keeps everything else as it was.
+# Used by the dashboard to save the colour range measured on the table. False if it cannot.
 def saveConfigSection(filePath: str, sectionName: str, values: dict) -> bool:
-    """Replaces some keys of one section of a config file and keeps everything else as it was.
-
-    Used by the dashboard to save the colour range measured on the table. False if it cannot.
-    """
+    # 1. Read the whole file
     isRead, content = readJsonFile(filePath)
     if not isRead:
         return False
+
+    # 2. Change only the given keys of the section, and write the file
     section: object = content.get(sectionName, {})
     if not isinstance(section, dict):
         logging.error("%s: section '%s' is not a JSON object", filePath, sectionName)
@@ -229,17 +241,28 @@ def saveConfigSection(filePath: str, sectionName: str, values: dict) -> bool:
     return _writeConfig(filePath, content)
 
 
+# Writes a config (dataclass or dict) to a temporary file and only then replaces the real one,
+# so a failure halfway never leaves a broken config. Returns False if it cannot.
 def _writeConfig(filePath: str, content: VisionConfig | dict) -> bool:
-    """Replace the config only after the complete JSON has been written."""
+    # 1. A temporary name nobody else uses ("x" fails instead of overwriting)
     temporaryPath: str = f"{filePath}.{os.urandom(8).hex()}.tmp"
+
+    # 2. Write and rename. Recovery only: a full disk or a read-only folder must not end the
+    #    program. Enums are written as their text, dataclasses as their fields
     try:
         with open(temporaryPath, "x", encoding="utf-8") as jsonFile:
-            json.dump(content, jsonFile, indent=2,
-                      default=lambda value: value.value if hasattr(type(value), "__members__") else vars(value))
+            json.dump(content,
+                      jsonFile,
+                      indent=2,
+                      default=lambda value: (value.value if hasattr(type(value), "__members__")
+                                             else vars(value)))
             jsonFile.write("\n")
         os.replace(temporaryPath, filePath)
     except OSError as error:
         logging.error("could not write %s: %s", filePath, error)
+
+        # Remove what was left of the temporary file. FileExistsError means that name was
+        # already there, made by someone else: it is not ours to delete
         if os.path.isfile(temporaryPath) and not isinstance(error, FileExistsError):
             try:
                 os.remove(temporaryPath)
