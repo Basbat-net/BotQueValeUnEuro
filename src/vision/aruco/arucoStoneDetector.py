@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from vision.common.detectionTypes import ArucoDetection, ArucoMarker
-from vision.common.visionConfig import ArucoConfig, CameraCalibration
+from vision.common.visionConfig import ArucoConfig, CameraCalibration, calibrationFitsImage
 
 
 class ArucoStoneDetector:
@@ -61,10 +61,7 @@ class ArucoStoneDetector:
 
     def canEstimatePose(self, image: np.ndarray) -> bool:
         """True if there is a calibration made at the size of this image."""
-        if self.calibration is None:
-            return False
-        imageHeight, imageWidth = image.shape[:2]
-        return (self.calibration.widthPx, self.calibration.heightPx) == (imageWidth, imageHeight)
+        return calibrationFitsImage(self.calibration, image.shape[1], image.shape[0])
 
     def _estimatePose(self, marker: ArucoMarker) -> None:
         """Fills the pose of the marker: the best solution and, if there is one, the other one."""
