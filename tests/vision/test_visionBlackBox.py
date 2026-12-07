@@ -2,12 +2,12 @@
 
 import numpy as np
 
-from vision.blackBoxFactory import buildVisionBlackBox
 from vision.common.detectionTypes import PipelineOptions, VisionDetails
 from vision.common.visionTypes import DetectionSource, FrameInput, VisionResult, VisionStatus
 from vision.simulation.boxTexture import SceneBox, buildLyingBox
 from vision.simulation.sceneRenderer import SceneOptions, renderScene
 from vision.simulation.sceneSetup import SceneSetup, SceneSetupConfig, buildSceneSetup
+from vision.visionBlackBox import buildVisionBlackBox
 
 
 def runScene(boxes: list[SceneBox], setup: SceneSetup | None = None) -> VisionDetails:
