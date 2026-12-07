@@ -10,7 +10,7 @@ from vision.apps.dashboard.twinSmoother import TwinSmoother, TwinStone
 from vision.apps.viewer.viewerPipeline import ViewerPipeline
 from vision.apps.viewer.viewerState import ViewerFrame, ViewerMode, ViewerState
 from vision.common.visionConfig import VisionConfig
-from vision.input.latestFrameReader import buildLatestFrameReader
+from vision.input.frameInput import buildLatestFrameReader
 
 
 class DashboardPipeline:
