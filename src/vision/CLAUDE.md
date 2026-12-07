@@ -23,7 +23,9 @@ The rules of `projectRules.md` that do not depend on the language still apply:
 - No inheritance, also with Qt: build widgets and connect Qt's own signals (no subclass, no custom signal).
 - Functions return a success flag; exceptions are only for recovery, never part of the normal flow.
 
-Exception agreed with the owner of the subproject (2026-11-23): files and commits here may go over 250 lines.
+`projectRules.md` has no limit of lines per file; its 250 lines are per commit. Exception agreed with the owner of the subproject (2026-11-23): commits here may go over 250 lines.
+
+Pending the tech lead (2026-12-07): merging small files left `input/frameInput.py`, `output/resultPublisher.py` (7 imports) and `visionBlackBox.py` (8) over the 6 imports per file.
 
 ## The black box contract
 
@@ -44,14 +46,14 @@ Rules of the contract:
 
 | Folder | Content | State |
 |---|---|---|
-| `common/` | Contract, internal types (`detectionTypes.py`), config split in `visionConfig.py`, `detectionConfig.py`, `outputConfig.py`, JSON loading | done |
-| `input/` | Image source (camera, video, folder, stream) and `latestFrameReader.py` (thread, newest frame only) | done |
+| `common/` | Contract (`visionTypes.py`), internal types (`detectionTypes.py`), every config section and the camera calibration (`visionConfig.py`), JSON loading (`configLoader.py`) | done |
+| `input/` | `frameInput.py`: image source (camera, video, folder, stream) and the reader thread that keeps the newest frame only | done |
 | `aruco/` | ArUco detector, pose in mm with `solvePnPGeneric` + IPPE_SQUARE (both solutions kept) | done |
-| `color/` | Colour + shape detector; `blobFloorGeometry.py` places a blob from its floor-contact edge | done |
-| `geometry/` | Camera to robot (`poseTransforms.py`), stones back on the picture (`boxProjection.py`), beacon camera pose from the floor ArUco 20-23 and its uncertainty (`beaconTable.py`) | done |
+| `color/` | Colour + shape detector; it also places each blob from its floor-contact edge | done |
+| `geometry/` | Camera to robot and stones back on the picture (`poseTransforms.py`), beacon camera pose from the floor ArUco 20-23 and its uncertainty (`beaconTable.py`) | done |
 | `fusion/` | Merges both detectors into stones; `beaconMap.py` turns stone faces seen by a beacon into piles on the table | done; beacon map validated in simulation only |
-| `visionBlackBox.py`, `blackBoxFactory.py` | The black box, and the only place that builds it from the config | done |
-| `output/` | Message format (standard library only), codec, publisher (UDP or serial) | done |
+| `visionBlackBox.py` | The black box, and `buildVisionBlackBox`, the only place that builds it from the config | done |
+| `output/` | Message format (standard library only), and the publisher that encodes each result and sends it (UDP or serial) | done |
 | `simulation/` | Synthetic scenes (own camera maths, renderer) for the tests and the demo video; `beaconScenes.py` for the beacon | done |
 | `apps/` | `visionApp` (final program), `dashboard/` (Qt + 3D twin, and a beacon map mode, simulated or with a webcam), `viewer/` (OpenCV), `link/`, `stream/`, calibration, synthetic demo, `beaconEvaluationApp` (accuracy report) | done |
 | `config/` | Parameters and camera calibration; `beaconDemo.json` for the beacon map (layout, simulator, evaluation, and `cameraLayout` with what was measured for a real test) | done; the mount, the marker size and the brown range must be measured on the real robot, the floor ArUco on the real table |
