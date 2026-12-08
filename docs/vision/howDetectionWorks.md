@@ -3,7 +3,7 @@
 `aruco/arucoStoneDetector.py` (main detector) and `color/` (support detector, for when the code cannot be read).
 They do not know each other: only `fusion/` puts them together (`howFusionWorks.md`).
 
-> Checked against the code on 2026-11-23. Numbers measured on synthetic scenes (`simulation/`), 640 x 480, 70 degrees wide, camera 300 mm high looking 30 degrees down.
+> Checked against the code on 2026-12-08. Numbers measured on synthetic scenes (`simulation/`), 640 x 480, 70 degrees wide, camera 300 mm high looking 30 degrees down.
 
 ## 1. The frames
 
@@ -15,7 +15,7 @@ They do not know each other: only `fusion/` puts them together (`howFusionWorks.
                           origin on the floor under the robot
 ```
 
-`geometry/poseTransforms.py` turns camera into robot: first a fixed swap of axes (a level camera looking forward has its z on the robot x, its x on the robot -y and its y on the robot -z), then the mount angles of `cameraMount`: roll about the lens, pitch (positive looks down), yaw (positive turns left), and the mount position. A test checks it by hand: 300 mm high, 30 degrees down, the centre of the picture hits the floor 300 / tan(30) = 519.6 mm ahead.
+`geometry/poseTransforms.py` turns camera into robot: first a fixed swap of axes (a level camera looking forward has its z on the robot x, its x on the robot -y and its y on the robot -z), then the mount angles of `cameraMount`: roll about the lens, pitch (positive looks down), yaw (positive turns left), and the mount position. Checked by hand: 300 mm high, 30 degrees down, the centre of the picture hits the floor 300 / tan(30) = 519.6 mm ahead.
 
 ## 2. ArUco: from the code to the stone
 
@@ -38,7 +38,7 @@ The detector stops at the code (camera frame). The fusion turns a code into a bo
 
 A small flat square can be explained by two poses, tilted one way or the other. IPPE gives both with their reprojection errors. When the errors are close (ratio above `fusion.ambiguityErrorRatio`, 0.25) and the two face normals differ by more than `ambiguityMinAngleDeg`, **the physics decides**: the stone is not tilted and its centre is at 55, 165 or 275 mm (lying, levels 0 to 2) or 160 mm (standing). Each pose gets a cost, tilt in degrees + height error / 10, and the cheaper one wins.
 
-Found while testing: on a side face seen at an angle, the **wrong** pose had the **smaller** error (0.20 against 0.41 px): it put the stone 24 degrees tilted and floating at 155 mm. Choosing by error alone fails there; the physics gets it right (test `testSideFaceSeenAtAnAngleIsNotTiltedNorFloating`).
+Found while testing: on a side face seen at an angle, the **wrong** pose had the **smaller** error (0.20 against 0.41 px): it put the stone 24 degrees tilted and floating at 155 mm. Choosing by error alone fails there; the physics gets it right (checked on that synthetic scene).
 
 ### Measured
 
