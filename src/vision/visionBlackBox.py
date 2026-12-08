@@ -47,7 +47,7 @@ class VisionBlackBox:
         return self.processWithDetails(frame, PipelineOptions()).result
 
     # The result plus what each detector found, for the apps that draw it.
-    # options turns each detector on or off (the viewer shows them one at a time).
+    # options turns each detector on or off (the dashboard shows them one at a time).
     def processWithDetails(self, frame: FrameInput, options: PipelineOptions) -> VisionDetails:
         # 1. Preconditions: an 8-bit colour picture, as cameras and OpenCV give them (other
         #    types would make OpenCV raise), and a detector config that works
@@ -79,7 +79,6 @@ class VisionBlackBox:
         #    detectors got the same calibration in buildVisionBlackBox, so the one of the ArUco
         #    detector is used even when ArUco is off
         calibration: CameraCalibration | None = self.arucoDetector.calibration
-        details.isCalibrationUsable = False
         if calibration is None:
             details.calibrationText = "NOT CALIBRATED: run cameraCalibrationApp (distances need it)"
         else:
