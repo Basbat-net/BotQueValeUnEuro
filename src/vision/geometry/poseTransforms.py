@@ -36,7 +36,7 @@ from vision.common.visionConfig import (
 
 
 # Projects stones on the picture with the calibration and the camera mount.
-# Created once by the apps that draw (viewer and dashboard); the robot never uses it.
+# Created once by the apps that draw (the dashboard); the robot never uses it.
 class BoxProjector:
 
     # Keeps the config and the calibration, and the rotation of the camera mount.
@@ -61,7 +61,7 @@ class BoxProjector:
         #    frame, so the rotation and translation given to OpenCV are zero
         cornersPx: np.ndarray = np.zeros((8, 2))
         if isInFront:
-            projected, _ = cv2.projectPoints(cornersCamera.reshape(-1, 1, 3),
+            projected, _ = cv2.projectPoints(cornersCamera,
                                              np.zeros(3),
                                              np.zeros(3),
                                              self.calibration.cameraMatrix,
@@ -72,24 +72,20 @@ class BoxProjector:
     # 5 x 3 robot points for the 3D view of the dashboard: the camera, then the 4 picture
     # corners seen at depthMm.
     def buildViewCone(self, depthMm: float) -> np.ndarray:
-        # 1. The picture corners as directions from the camera, without lens distortion.
-        #    undistortPoints gives (x / z, y / z), so times depthMm they are at that depth
+        # 1. The rays of the 4 picture corners
         width: int = self.calibration.widthPx
         height: int = self.calibration.heightPx
         cornersPx: np.ndarray = np.array([[0, 0],
                                           [width, 0],
                                           [width, height],
-                                          [0, height]], dtype=np.float64)
-        normalized: np.ndarray = cv2.undistortPoints(cornersPx.reshape(-1, 1, 2),
-                                                     self.calibration.cameraMatrix,
-                                                     self.calibration.distCoeffs).reshape(-1, 2)
+                                          [0, height]])
+        rays: np.ndarray = buildPixelRays(cornersPx, self.calibration, self.cameraToRobot)
 
-        # 2. Those corners at depthMm, plus the camera itself, in the robot frame
-        cornersCamera: np.ndarray = np.column_stack([normalized * depthMm, np.full(4, depthMm)])
-        cameraPoint: np.ndarray = np.zeros((1, 3))
-        return cameraToRobotPoints(np.vstack([cameraPoint, cornersCamera]),
-                                   self.cameraToRobot,
-                                   self.config.cameraMount)
+        # 2. The camera, and those corners at depthMm: a ray has z = 1 in the camera, so times
+        #    depthMm it reaches that depth
+        mount: CameraMountConfig = self.config.cameraMount
+        cameraPoint: np.ndarray = np.array([mount.xMm, mount.yMm, mount.zMm])
+        return np.vstack([cameraPoint, cameraPoint + rays * depthMm])
 
 
 # ---------------------------------------------------------------------------------------------
@@ -136,6 +132,7 @@ def cameraToRobotPoints(pointsMm: np.ndarray,
 
 # N x 2 pixels to N x 3 ray directions in the robot frame (not unit length), with the lens
 # distortion removed. undistortPoints gives (x / z, y / z): the ray in the camera is (x, y, 1).
+# It wants the points as N x 1 x 2 floats, and contours come as whole numbers.
 def buildPixelRays(pixelsPx: np.ndarray,
                    calibration: CameraCalibration,
                    cameraToRobot: np.ndarray) -> np.ndarray:
@@ -187,22 +184,23 @@ def buildBoxFromMarker(markerRotation: np.ndarray,
 # Returns (snapped rotation, tilt in degrees that was removed, index of the vertical axis).
 # The tilt tells how plausible the pose is: a box on the floor is never tilted.
 def snapToFloor(rotation: np.ndarray) -> tuple[np.ndarray, float, int]:
-    # 1. The box axis closest to the vertical, and how far from it it was (min(1.0, ...) keeps
-    #    acos inside its domain when rounding gives 1.0000001)
-    upward: np.ndarray = np.array([0.0, 0.0, 1.0])
-    alignment: np.ndarray = rotation.T @ upward
+    # 1. The box axis closest to the vertical, and how far from it it was. Row 2 of the rotation
+    #    holds the z of each axis (1 or -1: vertical, 0: horizontal). min(1.0, ...) keeps acos
+    #    inside its domain when rounding gives 1.0000001
+    alignment: np.ndarray = rotation[2]
     verticalIndex: int = int(np.argmax(np.abs(alignment)))
     tiltDeg: float = math.degrees(math.acos(min(1.0, abs(float(alignment[verticalIndex])))))
 
     # 2. That axis made exactly vertical, keeping whether it pointed up or down
     snapped: np.ndarray = np.zeros((3, 3))
-    snapped[:, verticalIndex] = upward * math.copysign(1.0, float(alignment[verticalIndex]))
+    snapped[2, verticalIndex] = math.copysign(1.0, float(alignment[verticalIndex]))
 
-    # 3. A second axis made horizontal; the third one comes from the cross product, so the
-    #    frame stays right-handed
+    # 3. A second axis made horizontal (its z set to 0); the third one comes from the cross
+    #    product, so the frame stays right-handed. The horizontal part is never 0: step 1 took
+    #    the most vertical axis, so this one is at least 55 degrees from the vertical
     secondIndex: int = (verticalIndex + 1) % 3
-    horizontal: np.ndarray = rotation[:, secondIndex] - upward * float(rotation[2, secondIndex])
-    snapped[:, secondIndex] = horizontal / max(float(np.linalg.norm(horizontal)), 1e-9)
+    horizontal: np.ndarray = np.array([rotation[0, secondIndex], rotation[1, secondIndex], 0.0])
+    snapped[:, secondIndex] = horizontal / np.linalg.norm(horizontal)
     thirdIndex: int = (verticalIndex + 2) % 3
     snapped[:, thirdIndex] = np.cross(snapped[:, verticalIndex], snapped[:, secondIndex])
     return snapped, tiltDeg, verticalIndex
@@ -230,6 +228,7 @@ def normalizeAxisAngleDeg(angleDeg: float) -> float:
 def estimateLevel(centerZMm: float, verticalIndex: int, stone: StoneConfig) -> tuple[int, float]:
     if verticalIndex == 0:
         return 0, abs(centerZMm - stone.lengthMm / 2)
+    # max(0, ...): a pose a little under the floor (noise) would give level -1
     halfWidth: float = stone.widthMm / 2
     level: int = max(0, round((centerZMm - halfWidth) / stone.widthMm))
     return level, abs(centerZMm - (halfWidth + stone.widthMm * level))
