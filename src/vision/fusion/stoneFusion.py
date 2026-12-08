@@ -22,6 +22,7 @@ from vision.geometry.poseTransforms import (
     cameraToRobotPoints,
     computeYawDeg,
     estimateLevel,
+    normalizeAxisAngleDeg,
     snapToFloor,
 )
 
@@ -54,8 +55,10 @@ class StoneFusion:
 
             # 2. The other pose wins only when both are a real doubt and it is more plausible.
             #    The error ratio is near 0 when the best pose is clearly better and near 1 when
-            #    both fit the corners; the angle between the face normals says whether the two
-            #    poses really differ (the max(..., 1e-12) only avoids dividing by zero)
+            #    both fit the corners (max(..., 1e-9): an error of exactly 0 cannot be divided by).
+            #    The angle between the face normals says whether the two poses really differ; they
+            #    are columns of rotations, so they measure 1 and their dot product is the cosine
+            #    (clip: rounding can give 1.0000001, outside arccos)
             isAmbiguous: bool = False
             if marker.hasAlternativePose:
                 alternativeBox = self._evaluatePose(marker.alternativeRotationVector,
@@ -65,9 +68,7 @@ class StoneFusion:
                                      / max(marker.alternativeErrorPx, 1e-9))
                 bestNormal: np.ndarray = bestRotation[:, 2]
                 otherNormal: np.ndarray = alternativeRotation[:, 2]
-                normalsLength: float = float(np.linalg.norm(bestNormal)
-                                             * np.linalg.norm(otherNormal))
-                cosine: float = float(np.dot(bestNormal, otherNormal) / max(normalsLength, 1e-12))
+                cosine: float = float(np.dot(bestNormal, otherNormal))
                 normalAngleDeg: float = float(np.degrees(np.arccos(np.clip(cosine, -1.0, 1.0))))
                 isAmbiguous = (errorRatio > fusionConfig.ambiguityErrorRatio
                                and normalAngleDeg > fusionConfig.ambiguityMinAngleDeg)
@@ -112,10 +113,10 @@ class StoneFusion:
             else:
                 matchingGroup.append(faceStone)
 
-        # 5. One stone per group, with the position and rotation of its leading code. Averaging
-        #    with a code seen from the side made the position worse (synthetic scenes: median
-        #    error 8.6 mm with the mean, 5.0 mm with the largest code). Each extra face adds
-        #    confidence
+        # 5. One stone per group, with the position, rotation and level of its leading code (step
+        #    3). Averaging with a code seen from the side made the position worse (synthetic
+        #    scenes: median error 8.6 mm with the mean, 5.0 mm with the largest code). Each extra
+        #    face adds confidence
         stones: list[StoneEstimate] = []
         for group in groups:
             stone: StoneEstimate = group[0]
@@ -123,10 +124,6 @@ class StoneFusion:
             stone.wasAmbiguous = all(faceStone.wasAmbiguous for faceStone in group)
             bonus: float = fusionConfig.extraFaceBonus * (len(group) - 1)
             stone.confidence = min(1.0, max(faceStone.confidence for faceStone in group) + bonus)
-            _, _, verticalIndex = snapToFloor(stone.rotation)
-            stone.level, _ = estimateLevel(float(stone.centerMm[2]),
-                                           verticalIndex,
-                                           self.config.stone)
             stones.append(stone)
 
         # 6. The colour blobs, then the nearest stones first (distance seen from above)
@@ -180,9 +177,7 @@ class StoneFusion:
             for arucoStone in stones:
                 codeCenters: list = [aruco.stoneFaces[faceIndex].centerPx
                                      for faceIndex in arucoStone.faceIndexes]
-                if any(cv2.pointPolygonTest(contour,
-                                            (float(centerPx[0]), float(centerPx[1])),
-                                            False) >= 0
+                if any(cv2.pointPolygonTest(contour, centerPx, False) >= 0
                        for centerPx in codeCenters):
                     matchedStones.append(arucoStone)
 
@@ -196,7 +191,8 @@ class StoneFusion:
                         matchedStones = [arucoStone]
                         break
 
-            # 3. A matched stone is confirmed by both detectors
+            # 3. A matched stone is confirmed by both detectors. Only once: two blobs can match the
+            #    same stone, and the second must not add the bonus again
             for arucoStone in matchedStones:
                 if arucoStone.source == DetectionSource.ARUCO:
                     arucoStone.source = DetectionSource.BOTH
@@ -236,7 +232,7 @@ class StoneFusion:
         for piece in colorStones:
             partner: StoneEstimate | None = None
             for other in joined:
-                yawGapDeg: float = abs((piece.yawDeg - other.yawDeg + 90.0) % 180.0 - 90.0)
+                yawGapDeg: float = abs(normalizeAxisAngleDeg(piece.yawDeg - other.yawDeg))
                 gap: np.ndarray = piece.centerMm[:2] - other.centerMm[:2]
                 alongMm: float = abs(float(np.dot(gap, other.rotation[:2, 0])))
                 acrossMm: float = abs(float(np.dot(gap, other.rotation[:2, 1])))
