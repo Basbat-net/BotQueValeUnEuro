@@ -1,7 +1,7 @@
 # Vision message to the robot (version 1)
 
 For whoever writes the ESP32 side. It is a **proposal** (2026-11-23): agree it before writing the parser.
-The Python side is `src/vision/output/messageFormat.py`; its tests freeze the bytes below.
+The Python side is `src/vision/output/messageFormat.py`. The bytes below are frozen: a change needs a new version.
 
 ## Bytes
 
