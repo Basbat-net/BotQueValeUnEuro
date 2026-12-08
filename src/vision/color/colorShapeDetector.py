@@ -94,11 +94,11 @@ class ColorShapeDetector:
         #    white area (not just its edge) keeps the face in one blob. A white wall or line
         #    touching a stone is bigger than the stone, so it stays out. The brown labels are
         #    dilated by the clean kernel so a label one pixel away still touches its brown
-        #    (cv2.dilate does not take int32 images, hence the trip through float32). Label 0
-        #    is the background in both images, so it never counts as touched brown; the
-        #    < brownCount check only guards the brownStats index after that float32 trip
+        #    (cv2.dilate does not take int32 images, hence the trip through float32: it keeps
+        #    whole numbers exact up to 16 million, far more labels than an image has). Label 0
+        #    is the background in both images, so it never counts as touched brown
         whiteCount, whiteLabels, whiteStats, _ = cv2.connectedComponentsWithStats(whiteMask)
-        brownCount, brownLabels, brownStats, _ = cv2.connectedComponentsWithStats(brownMask)
+        _, brownLabels, brownStats, _ = cv2.connectedComponentsWithStats(brownMask)
         nearBrownLabels: np.ndarray = cv2.dilate(brownLabels.astype(np.float32),
                                                  cleanKernel).astype(np.int32)
         labelMask: np.ndarray = np.zeros(whiteMask.shape, dtype=np.uint8)
@@ -107,7 +107,7 @@ class ColorShapeDetector:
             area: tuple[slice, slice] = (slice(top, top + height), slice(left, left + width))
             isThisWhite: np.ndarray = whiteLabels[area] == whiteIndex
             touchedBrown: np.ndarray = np.unique(nearBrownLabels[area][isThisWhite])
-            touchedBrown = touchedBrown[(touchedBrown > 0) & (touchedBrown < brownCount)]
+            touchedBrown = touchedBrown[touchedBrown > 0]
             if (len(touchedBrown) > 0
                     and areaPx <= brownStats[touchedBrown, cv2.CC_STAT_AREA].sum()):
                 labelMask[area][isThisWhite] = 255
@@ -128,25 +128,27 @@ class ColorShapeDetector:
                                                      image.shape[1],
                                                      image.shape[0])
         for contour in contours:
-            if cv2.contourArea(contour) < colorConfig.minAreaPx:
-                continue
-
-            # 7. Area, centre (from the moments), solidity and how much of the blob is label.
-            #    The max(..., 1e-9) only avoid a division by zero on a degenerate outline
+            # A blob with no area cannot be divided by below; it only gets here if minAreaPx is
+            # 0 in the config
             contourPx: np.ndarray = contour.reshape(-1, 2)
             areaPx: float = float(cv2.contourArea(contourPx))
+            if areaPx < colorConfig.minAreaPx or areaPx == 0.0:
+                continue
+
+            # 7. Centre (from the moments: m00 is the area), solidity (the hull is never smaller
+            #    than the blob) and how much of the blob is label
             hullAreaPx: float = float(cv2.contourArea(cv2.convexHull(contourPx)))
             moments: dict = cv2.moments(contourPx)
-            centerPx: tuple[float, float] = (moments["m10"] / max(moments["m00"], 1e-9),
-                                             moments["m01"] / max(moments["m00"], 1e-9))
+            centerPx: tuple[float, float] = (moments["m10"] / moments["m00"],
+                                             moments["m01"] / moments["m00"])
             blobMask: np.ndarray = np.zeros(labelMask.shape, dtype=np.uint8)
-            cv2.drawContours(blobMask, [contourPx.reshape(-1, 1, 2)], -1, 255, cv2.FILLED)
+            cv2.drawContours(blobMask, [contour], -1, 255, cv2.FILLED)
             labelPixels: int = cv2.countNonZero(cv2.bitwise_and(labelMask, blobMask))
             candidate: ColorCandidate = ColorCandidate(contourPx,
                                                        centerPx,
                                                        areaPx,
-                                                       areaPx / max(hullAreaPx, 1e-9),
-                                                       labelPixels / max(areaPx, 1.0))
+                                                       areaPx / hullAreaPx,
+                                                       labelPixels / areaPx)
 
             # 8. Measure where it stands on the floor: position, yaw and height
             if canMeasureFloor:
@@ -155,10 +157,11 @@ class ColorShapeDetector:
             # 9. Score from 0 to 1: 35 % shape (solidity) + 45 % size (edge and depth of the
             #    side we see) + 20 % label. Without a floor position the size is unknown and
             #    counts half
+            # max(..., 1e-9): with minSolidity 1.0 in the config the range would be 0
             solidityRange: float = max(1.0 - colorConfig.minSolidity, 1e-9)
             solidityRatio: float = ((candidate.solidity - colorConfig.minSolidity)
                                     / solidityRange)
-            solidityScore: float = float(np.clip(solidityRatio, 0.0, 1.0))
+            solidityScore: float = min(1.0, max(0.0, solidityRatio))
             sizeScore: float = 0.5
             if candidate.hasPosition:
                 sizeScore = 1.0 - min(1.0, candidate.sideMatchError / colorConfig.sideTolerance)
@@ -184,15 +187,15 @@ class ColorShapeDetector:
     # hasPosition stays False if the blob does not show where it touches the floor.
     # Kept apart from detect: written inside it, detect would go over 150 lines.
     def _measureFloor(self, candidate: ColorCandidate, imageHeightPx: int) -> None:
+        # The caller only measures with a calibration; this check is there for the type checker
         if self.calibration is None:
             return
 
         # 1. Bottom and top parts of the convex outline, both from left to right. The convex
         #    hull goes round the blob; between its leftmost and rightmost points there are two
         #    paths, and the lower one (bigger y: the picture y goes down) is where the stone
-        #    meets the floor. OpenCV takes point lists as N x 1 x 2
-        outlinePoints: np.ndarray = candidate.contourPx.reshape(-1, 1, 2).astype(np.int32)
-        hull: np.ndarray = cv2.convexHull(outlinePoints).reshape(-1, 2)
+        #    meets the floor
+        hull: np.ndarray = cv2.convexHull(candidate.contourPx).reshape(-1, 2)
         leftIndex: int = int(np.argmin(hull[:, 0]))
         rightIndex: int = int(np.argmax(hull[:, 0]))
         # np.roll brings the leftmost point to index 0, so the first path runs from it to the
@@ -203,12 +206,10 @@ class ColorShapeDetector:
         firstPath: np.ndarray = rolled[: splitIndex + 1]
         secondPath: np.ndarray = np.vstack([rolled[splitIndex:], rolled[:1]])[::-1]
         isFirstLower: bool = bool(firstPath[:, 1].mean() >= secondPath[:, 1].mean())
-        lowerPath, upperPath = (firstPath, secondPath) if isFirstLower else (secondPath, firstPath)
-        topChain: np.ndarray = upperPath.astype(np.float64)
+        lowerChain, topChain = (firstPath, secondPath) if isFirstLower else (secondPath, firstPath)
 
         # 2. The steep ends of the bottom are vertical edges of the box, which do not touch the
         #    floor: segments steeper than maxBottomEdgeSlope are dropped at both ends
-        lowerChain: np.ndarray = lowerPath.astype(np.float64)
         maximumSlope: float = self.config.color.maxBottomEdgeSlope
         firstIndex: int = 0
         lastIndex: int = len(lowerChain) - 1
@@ -262,7 +263,7 @@ class ColorShapeDetector:
         #    (1 to maxStackLevels). A lying stone is as tall as it is wide (110 mm), so the
         #    height over the width gives the levels
         stackLevels: int = round(candidate.heightMm / self.config.stone.widthMm)
-        stackLevels = int(min(max(stackLevels, 1), self.config.color.maxStackLevels))
+        stackLevels = min(max(stackLevels, 1), self.config.color.maxStackLevels)
         if stackLevels > 1:
             singleMatchError: float = candidate.sideMatchError
             single = (candidate.depthMm,
@@ -293,17 +294,26 @@ class ColorShapeDetector:
                       topChain: np.ndarray,
                       topPixel: np.ndarray,
                       touchesTopBorder: bool) -> None:
+        # The caller only measures with a calibration; this check is there for the type checker
         if self.calibration is None:
             return
         edgeStart, edgeEnd = edge
         stone = self.config.stone
 
-        # 1. Depth: the rays of the top of the outline cross the top plane (z = top of the
+        # 1. The edge: its length (at least 1 mm, see _measureFloor), its direction and the
+        #    direction across it on the floor, turned to point away from the camera
+        edgeVector: np.ndarray = edgeEnd - edgeStart
+        edgeLengthMm: float = float(np.linalg.norm(edgeVector))
+        direction: np.ndarray = edgeVector / edgeLengthMm
+        middle: np.ndarray = (edgeStart + edgeEnd) / 2
+        across: np.ndarray = np.array([-direction[1], direction[0]])
+        if float(np.dot(across, middle - self.cameraFloorPoint)) < 0:
+            across = -across
+
+        # 2. Depth: the rays of the top of the outline cross the top plane (z = top of the
         #    pile) on the far top edge; the farthest of those points behind the line of the
         #    bottom edge gives the depth. Points in front of the line (the ends of the outline,
-        #    which are on the floor) do not count. "Behind" is away from the camera:
-        #    [-dy, dx] is the normal of the edge on the floor, turned to point away from the
-        #    camera, and @ measures each point along it
+        #    which are on the floor) do not count. @ across measures how far behind each point is
         candidate.depthMm = 0.0
         if not touchesTopBorder:
             topHeightMm: float = stone.widthMm * candidate.stackLevels
@@ -312,23 +322,14 @@ class ColorShapeDetector:
                                                          self.config.cameraMount,
                                                          topHeightMm)
             if np.any(isValid):
-                edgeNorm: float = max(float(np.linalg.norm(edgeEnd - edgeStart)), 1e-9)
-                edgeDirection: np.ndarray = (edgeEnd - edgeStart) / edgeNorm
-                depthAcross: np.ndarray = np.array([-edgeDirection[1], edgeDirection[0]])
-                edgeMiddle: np.ndarray = (edgeStart + edgeEnd) / 2
-                if float(np.dot(depthAcross, edgeMiddle - self.cameraFloorPoint)) < 0:
-                    depthAcross = -depthAcross
-                behindDistances: np.ndarray = (topPoints[isValid, :2] - edgeStart) @ depthAcross
+                behindDistances: np.ndarray = (topPoints[isValid, :2] - edgeStart) @ across
                 candidate.depthMm = float(max(0.0, behindDistances.max()))
 
-        # 2. Which side we see. Two hypotheses: a long side (edge up to 320 mm, depth 110) or an
+        # 3. Which side we see. Two hypotheses: a long side (edge up to 320 mm, depth 110) or an
         #    end (edge up to 110 mm, depth 320). An edge shorter than expected costs a quarter of
         #    a longer one (part of it may be hidden); a longer one or a wrong depth costs a lot.
         #    The one with the smaller relative error wins. With the far edge hidden (depth 0)
         #    the depth term is 1.0 in both, so it cancels out and only the edge decides
-        edgeVector: np.ndarray = edgeEnd - edgeStart
-        edgeLengthMm: float = float(np.linalg.norm(edgeVector))
-        direction: np.ndarray = edgeVector / edgeLengthMm
         sideError: float = (max(0.0, edgeLengthMm - stone.lengthMm) / stone.lengthMm
                             + 0.25 * max(0.0, stone.lengthMm - edgeLengthMm) / stone.lengthMm
                             + abs(candidate.depthMm - stone.widthMm) / stone.widthMm)
@@ -337,13 +338,9 @@ class ColorShapeDetector:
                            + abs(candidate.depthMm - stone.lengthMm) / stone.lengthMm)
         isLongSide: bool = sideError <= endError
 
-        # 3. Centre and yaw. Long side: the centre is 55 mm behind the edge. End: 160 mm behind,
+        # 4. Centre and yaw. Long side: the centre is 55 mm behind the edge. End: 160 mm behind,
         #    with the long side across the edge. The yaw is a line, not an arrow
         behindDistanceMm: float = stone.widthMm / 2 if isLongSide else stone.lengthMm / 2
-        middle: np.ndarray = (edgeStart + edgeEnd) / 2
-        across: np.ndarray = np.array([-direction[1], direction[0]])
-        if float(np.dot(across, middle - self.cameraFloorPoint)) < 0:
-            across = -across
         center: np.ndarray = middle + across * behindDistanceMm
         longDirection: np.ndarray = direction if isLongSide else across
         candidate.centerMm = (float(center[0]), float(center[1]))
@@ -351,7 +348,7 @@ class ColorShapeDetector:
         candidate.yawDeg = normalizeAxisAngleDeg(longAngleDeg)
         candidate.sideMatchError = min(sideError, endError)
 
-        # 4. Height: where the ray of the highest blob pixel passes above the centre of the stone.
+        # 5. Height: where the ray of the highest blob pixel passes above the centre of the stone.
         #    By similar triangles, the ray climbs dz / dxy per mm it advances on the floor. A ray
         #    nearly vertical (no horizontal advance) gives no height
         rayDirection: np.ndarray = buildPixelRays(topPixel.reshape(1, 2),
@@ -360,8 +357,7 @@ class ColorShapeDetector:
         horizontalSpeed: float = float(np.hypot(rayDirection[0], rayDirection[1]))
         candidate.heightMm = 0.0
         if horizontalSpeed >= 1e-9:
-            distanceToCenter: float = float(np.linalg.norm(np.array(candidate.centerMm)
-                                                           - self.cameraFloorPoint))
+            distanceToCenter: float = float(np.linalg.norm(center - self.cameraFloorPoint))
             candidate.heightMm = float(self.config.cameraMount.zMm
                                        + rayDirection[2] * distanceToCenter / horizontalSpeed)
 
