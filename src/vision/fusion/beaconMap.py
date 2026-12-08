@@ -95,10 +95,10 @@ class BeaconMapper:
         self.calibration: CameraCalibration = calibration
         self.marksFloor: bool = marksFloor
 
-        # 2. The ArUco detector, with the marker size of the stones and the threshold of the
-        #    beacon pictures (seen from far, the markers are small and need a softer threshold)
-        self.detector: ArucoStoneDetector = ArucoStoneDetector(
-            ArucoConfig(markerSideMm=layout["stoneMarkerSideMm"]))
+        # 2. The ArUco detector, with the threshold of the beacon pictures (seen from far, the
+        #    markers are small and need a softer threshold). It only finds the corners: it has no
+        #    calibration, so the marker size of its config is not used (step 3 uses the layout one)
+        self.detector: ArucoStoneDetector = ArucoStoneDetector(ArucoConfig())
         parameters = self.detector.detector.getDetectorParameters()
         parameters.adaptiveThreshConstant = layout["markerThresholdConstant"]
         self.detector.detector.setDetectorParameters(parameters)
@@ -163,11 +163,12 @@ class BeaconMapper:
                     #    down along the face and normal out of it. On the top face, down is
                     #    edge turned 90 degrees in XY, so down x edge points up (+Z). On a side,
                     #    down is -Z with the code upright (direction 1) and +Z upside down (-1).
-                    #    The face must look at the camera
+                    #    The face must look at the camera. edge adds the top and bottom sides of the
+                    #    code, which point the same way, so it is never 0
                     points: np.ndarray = origin + rays * scales[:, None]
                     edge: np.ndarray = (points[1] - points[0]) + (points[2] - points[3])
                     edge[2] = 0
-                    edge /= max(np.linalg.norm(edge), 1e-9)
+                    edge /= np.linalg.norm(edge)
                     down: np.ndarray = (np.array([edge[1], -edge[0], 0]) if top
                                         else np.array([0, 0, -direction]))
                     normal: np.ndarray = np.cross(down, edge)
