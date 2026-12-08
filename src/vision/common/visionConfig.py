@@ -224,7 +224,7 @@ class FusionConfig:
 
 # How the result leaves the program. The value is the text written in the JSON file.
 class OutputTransport(Enum):
-    # Nothing is sent: for tests and for the viewer
+    # Nothing is sent: for tests and for the dashboard
     NONE = "none"
     # A UDP datagram per result, over Wi-Fi (the proposal of 2026-11-23)
     UDP = "udp"
@@ -266,7 +266,7 @@ class SenderConfig:
 # ---------------------------------------------------------------------------------------------
 
 
-# Options of the viewer and the dashboard. Never used on the robot.
+# Options of the dashboard (section "viewer" of the JSON). Never used on the robot.
 @dataclass
 class ViewerConfig:
     # Where the apps save videos and pictures. Empty means recording is turned off.
