@@ -95,6 +95,7 @@ class ArucoStoneDetector:
             # 3. Its pose, with a calibration of this image size. IPPE_SQUARE is the method made
             #    for a square of known side: it gives both solutions, sorted by reprojection
             #    error. The second one is kept for the fusion, which decides with the physics
+            # canEstimatePose already needs a calibration; the second check is for the type checker
             if canEstimatePose and self.calibration is not None:
                 solutionCount, rotationVectors, translationVectors, errors = cv2.solvePnPGeneric(
                     self.markerCornersMm,
@@ -133,5 +134,5 @@ class ArucoStoneDetector:
 
 # A 3 x 1 OpenCV vector as a plain tuple of 3 floats.
 def toTriple(vector: np.ndarray) -> tuple[float, float, float]:
-    flat: np.ndarray = np.asarray(vector, dtype=np.float64).flatten()
+    flat: np.ndarray = vector.flatten()
     return (float(flat[0]), float(flat[1]), float(flat[2]))
