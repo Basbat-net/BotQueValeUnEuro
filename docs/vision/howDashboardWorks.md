@@ -1,17 +1,17 @@
-# How the dashboard and the viewer work
+# How the dashboard works
 
-Two tools to see what the vision finds. Neither runs on the robot.
+The tool to see what the vision finds. It does not run on the robot.
 
-| | `apps/dashboard/` | `apps/viewer/` |
-|---|---|---|
-| Made with | Qt (PySide6) + pyqtgraph, OpenGL for the 3D | OpenCV windows only |
-| Shows | Picture with detections, **3D twin**, stone table, status cards, colour tuning | Picture with detections and a status bar |
-| Needs | `requirements-dashboard.txt`; on Ubuntu X11, once `sudo apt install libxcb-cursor0` | Nothing more than the robot code |
-| Use it | To understand, demo and tune | Where Qt is not installed (a Jetson with a screen) |
+| | `apps/dashboard/` |
+|---|---|
+| Made with | Qt (PySide6) + pyqtgraph, OpenGL for the 3D |
+| Shows | Picture with detections, **3D twin**, stone table, status cards, colour tuning |
+| Needs | `requirements-dashboard.txt`; on Ubuntu X11, once `sudo apt install libxcb-cursor0` |
+| Use it | To understand, demo and tune |
 
-Both use the same drawings (`apps/viewer/detectionOverlay.py`, `poseOverlay.py`) and the same keys.
+The OpenCV viewer (`apps/viewer/`) was removed on 2026-12-08: the dashboard does everything it did.
 
-> Checked against the code on 2026-12-05 (beacon mode added).
+> Checked against the code on 2026-12-08 (files merged, viewer removed).
 
 ## 1. The dashboard window
 
@@ -39,26 +39,24 @@ Both use the same drawings (`apps/viewer/detectionOverlay.py`, `poseOverlay.py`)
 
 ## 2. Files and who uses whom
 
-`--beacons` opens the beacon map instead of the robot view (`--beacons camera` with the webcam of the config), and a toolbar button switches between both: `dashboardModes.py` closes one window and opens the other. With the webcam, the mode that has it lets it go before the other one opens it. The robot mode needs its usual config (a camera or the demo).
+`--beacons` opens the beacon map instead of the robot view (`--beacons camera` with the webcam of the config), and a toolbar button switches between both: `DashboardModes` (in `dashboardApp.py`) closes one window and opens the other. With the webcam, the mode that has it lets it go before the other one opens it. The robot mode needs its usual config (a camera or the demo).
 
 No Qt class is subclassed (team rule): every window part is built from Qt widgets and connected with Qt's own signals.
 
 ```mermaid
 flowchart TD
-    app["dashboardApp.py<br/>main: config, Qt app, style"] --> modes["dashboardModes.py<br/>robot or beacon mode, one window at a time"]
-    modes --> session
-    modes --> beacon["beaconSession.py, beaconSources.py, beaconPanel.py<br/>beacon map, see howBeaconMapWorks.md"]
-    session["dashboardSession.py<br/>timer, buttons, keys, record, snapshot"] --> pipeline & window
-    pipeline["dashboardPipeline.py (no Qt)<br/>reader thread + black box + smoothing"] --> viewerPipeline["apps/viewer/viewerPipeline.py<br/>black box + projected wire boxes"]
-    pipeline --> smoother["twinSmoother.py (no Qt)<br/>tracks, smoothing, ghosts"]
+    app["dashboardApp.py<br/>main: config, Qt app · DashboardModes: robot or beacon, one window at a time"] --> session
+    app --> beacon["beaconSession.py, beaconSources.py, beaconPanel.py<br/>beacon map, see howBeaconMapWorks.md"]
+    session["dashboardSession.py<br/>timer, buttons, keys"] --> pipeline & window & recorder["frameRecorder.py<br/>videos and snapshots"]
+    pipeline["dashboardPipeline.py (no Qt)<br/>reader thread + black box + wire boxes + smoothing + images/s"] --> smoother["twinSmoother.py (no Qt)<br/>tracks, smoothing, ghosts"]
     pipeline --> reader["input/frameInput.py"]
-    window["dashboardWindow.py<br/>layout and toolbar"] --> camera["cameraPanel.py"] & twin["twinPanel.py<br/>OpenGL boxes"] & stones["stonesPanel.py<br/>cards, table, legend"] & colorPanel["colorTuningPanel.py"]
-    twin --> geometry["twinGeometry.py (no Qt)<br/>triangles, shading, colours"]
-    camera --> drawings["apps/viewer/viewerDrawing.py<br/>the same drawings as the viewer"]
-    app & stones --> theme["dashboardStyle.py<br/>dark theme, colours"]
+    window["dashboardWindow.py<br/>layout, toolbar, camera view"] --> drawings["imageDrawing.py (no Qt)<br/>detections and wire boxes on the picture"]
+    window --> twin["twinPanel.py<br/>OpenGL boxes, shading, labels"] & panels["dashboardPanels.py<br/>cards, table, legend, colour tuning"]
+    beacon --> drawings
+    app & panels --> theme["dashboardStyle.py<br/>dark theme, colours"]
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#1b1b1b
-    class app,modes,beacon,session,pipeline,viewerPipeline,smoother,reader,window,camera,twin,stones,colorPanel,geometry,drawings,theme done
+    class app,beacon,session,recorder,pipeline,smoother,reader,window,drawings,twin,panels,theme done
 ```
 
 ## 3. One turn of the dashboard
@@ -92,12 +90,9 @@ Rotations: a box looks the same turned 180 degrees about any of its axes, or 90 
 
 **This is only for the screen.** The robot receives the raw stones of each picture, with their capture time: smoothing there would add delay the robot cannot see.
 
-## 5. The OpenCV viewer (`apps/viewer/`)
+## 5. How it was checked
 
-Updated in phase 3: it runs the black box (`viewerPipeline.py`), draws the colour blobs and the wire boxes, shows the mask view (`m`), and its status bar now says the time of each detector, the stones and the result status. The rest (keys, recording, snapshots) is as in phase 2a.
-
-## 6. How it was checked
-
-- `tests/vision/apps/dashboard/`: the beacon panel (scene change while rendering, pile selection), the smoothing, the triangles of the boxes and the dashboard pipeline (reading, refresh on a change of mode while paused), without a screen.
+- Automated tests without a screen (not in the repo since 2026-12-08): the beacon panel (scene change while rendering, pile selection), the smoothing, the labels of the boxes and the dashboard pipeline (reading, refresh on a change of mode while paused).
+- 2026-12-08, after merging the files: the drawings on the picture are the same as before, pixel by pixel, in the 3 modes, with and without rejected candidates and in the 3 views; a picture of the whole window (3D twin included) and of the beacon map, the same as before.
 - On a real X11 screen, a script drove the window (mode change, mask view, pick a colour with a click, save it, rejected view, table selection, snapshot) and saved a picture of the window after each step.
 - With the synthetic demo: 30 pictures/s shown, about 11 ms of processing per picture.
