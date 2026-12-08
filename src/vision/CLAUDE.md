@@ -25,7 +25,7 @@ The rules of `projectRules.md` that do not depend on the language still apply:
 
 `projectRules.md` has no limit of lines per file; its 250 lines are per commit. Exception agreed with the owner of the subproject (2026-11-23): commits here may go over 250 lines.
 
-Pending the tech lead (2026-12-07): merging small files left `input/frameInput.py`, `output/resultPublisher.py` (7 imports) and `visionBlackBox.py` (8) over the 6 imports per file.
+Pending the tech lead (2026-12-07): merging small files left some files over the 6 imports per file. Control: `input/frameInput.py`, `output/resultPublisher.py` (7) and `visionBlackBox.py` (8). Apps and simulation: `apps/visionApp.py`, `apps/link/` (8 each), `apps/stream/videoSenderApp.py` (10), `simulation/demoScene.py` (9) and, in `apps/dashboard/`, `dashboardPipeline.py` (11), `dashboardWindow.py` (10), `dashboardPanels.py` (9), `dashboardApp.py` (8), `beaconPanel.py`, `imageDrawing.py` and `twinPanel.py` (7).
 
 ## The black box contract
 
@@ -40,7 +40,7 @@ Rules of the contract:
 - It never blocks; a failure is reported in `status`. `NOT_CALIBRATED` also means the camera mount is not measured.
 - The box does not open the camera and does not send anything to the robot: `input/` and `output/` do that.
 - **Do not change `visionTypes.py` without the team agreeing.** Other subprojects depend on it.
-- The message to the robot (`output/messageFormat.py`, `docs/vision/visionMessage.md`) is frozen by a test: change its version, never its bytes.
+- The message to the robot (`output/messageFormat.py`, `docs/vision/visionMessage.md`) is frozen: change its version, never its bytes.
 
 ## Structure
 
@@ -54,8 +54,8 @@ Rules of the contract:
 | `fusion/` | Merges both detectors into stones; `beaconMap.py` turns stone faces seen by a beacon into piles on the table | done; beacon map validated in simulation only |
 | `visionBlackBox.py` | The black box, and `buildVisionBlackBox`, the only place that builds it from the config | done |
 | `output/` | Message format (standard library only), and the publisher that encodes each result and sends it (UDP or serial) | done |
-| `simulation/` | Synthetic scenes (own camera maths, renderer) for the tests and the demo video; `beaconScenes.py` for the beacon | done |
-| `apps/` | `visionApp` (final program), `dashboard/` (Qt + 3D twin, and a beacon map mode, simulated or with a webcam), `viewer/` (OpenCV), `link/`, `stream/`, calibration, synthetic demo, `beaconEvaluationApp` (accuracy report) | done |
+| `simulation/` | Synthetic scenes (own camera maths, renderer) for the demo video; `beaconScenes.py` for the beacon | done |
+| `apps/` | `visionApp` (final program), `dashboard/` (Qt + 3D twin, and a beacon map mode, simulated or with a webcam), `link/`, `stream/`, calibration, synthetic demo, `beaconEvaluationApp` (accuracy report) | done |
 | `config/` | Parameters and camera calibration; `beaconDemo.json` for the beacon map (layout, simulator, evaluation, and `cameraLayout` with what was measured for a real test) | done; the mount, the marker size and the brown range must be measured on the real robot, the floor ArUco on the real table |
 
 Rules of the structure:
@@ -64,18 +64,17 @@ Rules of the structure:
 - Drawing on screen belongs to `apps/`, never to a detector: the robot has no screen.
 - Only `visionTypes.py` is the contract. `detectionTypes.py` holds what the detectors return inside the module, debug data included.
 - `output/messageFormat.py` and `apps/link/` must keep working with the standard library and pyserial only: they run on the robot Raspberry.
-- The tests must not use the geometry they check: synthetic scenes are built with `simulation/sceneCamera.py`, not with `geometry/`.
-- In `apps/viewer/`, only `viewerPipeline.py` knows the black box and only `viewerDrawing.py` knows the drawings; the dashboard reuses both.
+- Synthetic scenes are built with the camera maths of `simulation/sceneRenderer.py`, never with `geometry/`: a check that used the geometry it checks would hide its sign errors.
+- In `apps/dashboard/`, only `dashboardPipeline.py` knows the black box (no Qt there, so it runs without a screen) and only `imageDrawing.py` draws on the robot picture (the piles on the beacon picture are drawn by `beaconPanel.py`, with `drawArucoDetection` of `imageDrawing.py`).
 - Imports always start with the package name: `from vision.common.visionTypes import ...`.
 - The beacon map is not part of the contract: `BeaconObservation` (camera ID, time, piles in table mm) stays inside the module until the team agrees how the robot receives it.
 
-## Run and test
+## Run
 
 From the `src/` folder, with the virtual environment active (`pip install -r vision/requirements.txt`, and
 `vision/requirements-dashboard.txt` for the dashboard):
 
 ```bash
-python3 -m pytest ../tests/vision                             # synthetic scenes, no camera, about 10 s
 python3 -m vision.apps.syntheticVideoApp                      # demo video in ~/visionTests/synthetic
 python3 -m vision.apps.dashboard.dashboardApp [config]        # dashboard (Ubuntu: sudo apt install libxcb-cursor0)
 python3 -m vision.apps.visionApp [config]                     # the final program, no screen
@@ -84,14 +83,16 @@ python3 -m vision.apps.dashboard.dashboardApp --beacons camera  # the same with 
 python3 -m vision.apps.beaconEvaluationApp                    # beacon map accuracy table by zone
 ```
 
+There are no automated tests in the repo (team decision, 2026-12-08): check a change with the synthetic demo and the dashboard.
 The full list of programs and a step-by-step "try it on your computer" are in `README.md`.
 An app takes another config file as its first argument. Recorded and synthetic videos are heavy: they are not committed.
-Check the code with `ruff check --line-length 120 --ignore EXE,LOG015` and `pyright` before handing it over.
+Check the code with `ruff check --line-length 100 --ignore EXE,LOG015` and `pyright` before handing it over.
 
 Gotchas:
 
 - An `Enum` of the config is recognised with `hasattr(type(value), "__members__")`, not `isinstance(value, Enum)`: it saves an import in files already at 6.
 - On a disk without symlinks (the NTFS drive of the team PC) create the environment with `python3 -m venv --copies` or outside the repo.
 - The beacon map shows "observed floor" by matching the colours of the simulated floor, so with a webcam it is turned off (`marksFloor=False`) until there is a method for a real mat.
-- With `--beacons camera`, robot and beacon mode use the same webcam: `dashboardModes.py` frees it before the other mode opens it.
+- With `--beacons camera`, robot and beacon mode use the same webcam: `DashboardModes` (in `dashboardApp.py`) frees it before the other mode opens it.
 - The dashboard 3D view cannot be grabbed with `QT_QPA_PLATFORM=offscreen` (no OpenGL there): check it on a real screen (`--screenshot`).
+- The config section `viewer` now only serves the dashboard (the OpenCV viewer was removed on 2026-12-08). Its name was kept so saved configs keep working: do not rename it without the team.
