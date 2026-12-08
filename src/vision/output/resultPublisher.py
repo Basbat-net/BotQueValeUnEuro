@@ -4,7 +4,7 @@ in the config.
 - udp: one datagram per result to the robot Raspberry over Wi-Fi (the proposal of 2026-11-23).
 - serial: a serial port or a pyserial URL. It covers a UART or USB cable, a Bluetooth serial
   port and an ESP-NOW bridge plugged by USB: changing the radio is changing the config.
-- none: nothing is sent (tests, viewer).
+- none: nothing is sent (tests, dashboard).
 Sending never blocks for long: UDP never waits, and a serial write waits at most
 serialWriteTimeoutMs. If a message cannot go out, it is counted as failed and the next result
 goes on: a late result is worse than a lost one.
@@ -24,7 +24,7 @@ from vision.common.visionTypes import StoneDetection, VisionResult
 from vision.output.messageFormat import MessageFields, MessageStone, encodeMessage
 
 
-# Owns the socket or the serial port. Created once at startup, by visionRunner.
+# Owns the socket or the serial port. Created once at startup, by visionApp.
 class ResultPublisher:
 
     # Keeps the config. Nothing is opened until open().
@@ -85,7 +85,8 @@ class ResultPublisher:
     def send(self, result: VisionResult, ageMs: float) -> bool:
         # 1. Only the nearest maxStones stones, and none with a value that is not a number (NaN,
         #    infinite): it cannot be sent. The result keeps them nearest first. Each stone as
-        #    whole numbers: mm, tenths of a degree (* 10) and percent (* 100)
+        #    whole numbers: mm, tenths of a degree (* 10) and percent (* 100). max(0, ...): a
+        #    negative maxStones in the config would cut from the end of the list instead
         finiteStones: list[StoneDetection] = [
             stone for stone in result.stones
             if all(math.isfinite(value)
@@ -97,7 +98,8 @@ class ResultPublisher:
                                                    stone.source.value)
                                       for stone in finiteStones[: max(0, self.config.maxStones)]]
 
-        # 2. The header: age in ms and processing time in tenths of a ms (* 10)
+        # 2. The header: age in ms and processing time in tenths of a ms (* 10). A value that is
+        #    not a number goes as 0: round() cannot turn it into a whole number
         safeAgeMs: float = ageMs if math.isfinite(ageMs) else 0.0
         safeProcessingMs: float = (result.processingTimeMs if math.isfinite(result.processingTimeMs)
                                    else 0.0)
