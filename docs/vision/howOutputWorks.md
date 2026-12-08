@@ -2,7 +2,7 @@
 
 `output/`, `apps/visionApp.py`, `apps/link/` and `apps/stream/`.
 
-> Checked against the code on 2026-11-23. Proposal of 2026-11-23 for the radio: Wi-Fi at 5 GHz both ways
+> Checked against the code on 2026-12-08. Proposal of 2026-11-23 for the radio: Wi-Fi at 5 GHz both ways
 > (video to the Jetson, result back to the robot Raspberry, then UART to the ESP32). Not agreed with the team yet.
 
 ## 1. The whole chain
@@ -31,7 +31,7 @@ Binary, little-endian, version 1. The byte table for the ESP32 is in `visionMess
 
 ```mermaid
 flowchart LR
-    result["VisionResult"] --> codec["ResultPublisher.send, steps 1-2<br/>mm and tenths of a degree as whole numbers,<br/>% of confidence, enum codes,<br/>nearest maxStones only"]
+    result["VisionResult"] --> codec["ResultPublisher.send, steps 1-2<br/>mm and tenths of a degree as whole numbers,<br/>% of confidence, enum codes,<br/>nearest maxStones only,<br/>stones that are not numbers left out"]
     codec --> format["messageFormat.encodeMessage<br/>values held to what each field can hold,<br/>counter and timestamp wrap,<br/>CRC-16/CCITT-FALSE at the end"]
     format --> bytes(["bytes"])
 ```
@@ -39,9 +39,9 @@ flowchart LR
 - **`messageFormat.py` uses the standard library only**, so the Raspberry can check messages without numpy or OpenCV.
 - **Age, not only time:** the Jetson, Raspberry and ESP32 clocks are different, so `timestampMs` alone does not tell the ESP32 how old a result is. `ageMs` is the time from the frame reaching the vision program to the send.
 - **Lost messages:** the counter goes up by one per message; a jump says how many were lost.
-- **The CRC** is the standard CRC-16/CCITT-FALSE: `123456789` gives `0x29B1` (a test checks it, so the ESP32 code can be checked against the same value).
+- **The CRC** is the standard CRC-16/CCITT-FALSE: `123456789` gives `0x29B1`, so the ESP32 code can be checked against the same value.
 - **On a serial line** bytes come one after another: `extractMessages` looks for `VS`, waits for the whole message, checks its CRC and, after garbage or a damaged message, looks for the next `VS`. A false `VS` that announces many stones does not hold up the next good message.
-- **Reference bytes** are frozen in `tests/vision/output/test_messageFormat.py`: if they change, the robot side breaks, so the version must change instead.
+- **The bytes are frozen** (the reference message in `visionMessage.md`): if they change, the robot side breaks, so the version must change instead.
 
 ## 3. The programs
 
@@ -69,7 +69,7 @@ Not measured here: the camera and the Wi-Fi before the Jetson, and a real UART (
 
 ## 5. Video sender: why the newest picture only
 
-The server (`mjpegServer.py`) keeps one picture and a number that grows with each new one. Each client thread waits until the number changes and sends the newest picture: if the client is slow, the pictures in between are skipped instead of queueing in the network.
+The server (`MjpegServer`, in `apps/stream/videoSenderApp.py`) keeps one picture and a number that grows with each new one. Each client thread waits until the number changes and sends the newest picture: if the client is slow, the pictures in between are skipped instead of queueing in the network.
 
 On the receiving side, `LatestFrameReader` does the same (see `howVisionWorks.md`, section 5): without it, a slow reader ended up 38 pictures late after 1.6 s.
 
