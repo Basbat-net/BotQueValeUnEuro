@@ -2,7 +2,7 @@
 
 `fusion/stoneFusion.py` and `visionBlackBox.py` (the box, and `buildVisionBlackBox`, which builds it from the config). The only part of the module that knows there are two detectors.
 
-> Checked against the code on 2026-11-23.
+> Checked against the code on 2026-12-08.
 
 ## 1. The black box, step by step
 
@@ -23,7 +23,7 @@ flowchart TD
     mount -- "yes" --> ok(["OK + stones, nearest first"])
 ```
 
-It never raises and never waits: tested with empty, grey, 1 x 1, one-channel and noise pictures.
+It never raises and never waits: checked with empty, grey, 1 x 1, one-channel and noise pictures.
 
 ## 2. The fusion
 
