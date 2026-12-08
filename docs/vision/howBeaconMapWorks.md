@@ -1,8 +1,8 @@
 # How the beacon map works
 
-`geometry/beaconTable.py`, `fusion/beaconMap.py`, `simulation/beaconScenes.py`, `apps/beaconEvaluationApp.py` and the beacon mode of the dashboard (`apps/dashboard/beaconSources.py`, `beaconSession.py`, `beaconPanel.py`, `beaconOverlay.py`, `dashboardModes.py`). A fixed webcam on a beacon support looks at the table and draws where the piles of stones are and how many stones each one has.
+`geometry/beaconTable.py`, `fusion/beaconMap.py`, `simulation/beaconScenes.py`, `apps/beaconEvaluationApp.py` and the beacon mode of the dashboard (`apps/dashboard/beaconSources.py`, `beaconSession.py`, `beaconPanel.py`, and `DashboardModes` in `dashboardApp.py`). A fixed webcam on a beacon support looks at the table and draws where the piles of stones are and how many stones each one has.
 
-> Checked against the code on 2026-12-05. Validated **in simulation only**. The real webcam input exists (section 8) but has not been measured yet.
+> Checked against the code on 2026-12-08. Validated **in simulation only**. The real webcam input exists (section 8) but has not been measured yet.
 
 It is a separate path from the robot camera: it does not go through the black box and it is **not part of the contract** (`visionTypes.py`). Its output, `BeaconObservation`, stays inside the module until the team agrees how the robot receives it.
 
@@ -18,7 +18,7 @@ flowchart LR
     webcam["CameraBeaconSource<br/>USB webcam + its calibration"]:::done
     sim --> image["BGR image<br/>+ lens calibration"]:::outside
     webcam --> image
-    image --> detect["ArucoStoneDetector.detect<br/>(the same detector as the robot)"]:::done
+    image --> detect["ArucoStoneDetector.detect<br/>(the same detector as the robot,<br/>corners only: no calibration)"]:::done
     detect -- "floor markers 20-23" --> locate["locateTable<br/>camera pose + uncertainty"]:::done
     detect -- "stone markers 13" --> fit["observe, step 3<br/>each face at its level"]:::done
     locate --> fit
@@ -65,7 +65,7 @@ flowchart TD
     leave --> unique{"exactly one of the 4 tries is good?"}
     unique -- "yes" --> pose(["TablePose"])
     unique -- "no" --> refuse
-    corners -- "yes" --> unc["uncertainty of the pose<br/>(fitTablePose, steps 3-5)"]
+    corners -- "yes" --> unc["uncertainty of the pose<br/>(fitTablePose, steps 3-5; none if the pose<br/>is not fixed or no floor point is seen)"]
     unc --> small{"≤ maxTableUncertaintyMm?"}
     small -- "yes" --> pose
     small -- "no" --> retry
@@ -128,19 +128,16 @@ Checked with `pyreverse` and `grep`. Almost every file also imports `common/` (c
 
 ```mermaid
 flowchart TD
-    app["apps/dashboard/dashboardApp"] --> modes["apps/dashboard/dashboardModes"]
-    app --> style["apps/dashboard/dashboardStyle"]
-    modes --> robot["apps/dashboard/dashboardSession<br/>(robot mode)"]
-    modes --> session["apps/dashboard/beaconSession"]
-    modes --> sources["apps/dashboard/beaconSources"]
+    app["apps/dashboard/dashboardApp<br/>(DashboardModes)"] --> style["apps/dashboard/dashboardStyle"]
+    app --> robot["apps/dashboard/dashboardSession<br/>(robot mode)"]
+    app --> session["apps/dashboard/beaconSession"]
+    app --> sources["apps/dashboard/beaconSources"]
     session --> sources
     session --> panel["apps/dashboard/beaconPanel"]
     session --> mapper
     panel --> style
-    panel --> overlay["apps/dashboard/beaconOverlay"]
-    panel --> mapper
-    overlay --> viewerDraw["apps/viewer/detectionOverlay<br/>+ hudOverlay"]
-    overlay --> mapper["fusion/beaconMap"]
+    panel --> drawing["apps/dashboard/imageDrawing<br/>markers on the picture"]
+    panel --> mapper["fusion/beaconMap"]
     sources --> reader["input/frameInput"]
     sources --> scenes["simulation/beaconScenes"]
     sources --> table
@@ -152,7 +149,7 @@ flowchart TD
     scenes --> table
 ```
 
-The simulation helpers (`boxTexture`, `sceneCamera`, `sceneRenderer`) are left out too. The simulator draws the scenes with its own camera maths (`sceneCamera.py`). From `beaconTable` it only takes `loadProfile`, which reads `config/beaconDemo.json`, as the dashboard and the evaluation do, so the tests do not use the geometry they check. The mapper receives the image, the lens calibration and the surveyed layout, never the true pose of the camera or of the stones.
+The simulation helpers (`boxTexture`, `sceneRenderer`) are left out too. The simulator draws the scenes with its own camera maths (`SceneCamera` in `sceneRenderer.py`). From `beaconTable` it only takes `loadProfile`, which reads `config/beaconDemo.json`, as the dashboard and the evaluation do, so the tests do not use the geometry they check. The mapper receives the image, the lens calibration and the surveyed layout, never the true pose of the camera or of the stones.
 
 ## 6. The data
 
@@ -237,4 +234,4 @@ The missed pile is a single stone fully hidden behind a pile of three. Errors un
 
 ## 10. Tests
 
-`tests/vision/apps/test_beaconMap.py` (scenes, unusable frames, a damaged reference, JPEG and blur, two distant references refused, the count rules) `tests/vision/apps/dashboard/test_beaconSession.py` (changing scene and selecting a pile in Qt, without a screen) and `tests/vision/apps/dashboard/test_beaconSources.py` (the webcam path with a folder of pictures as the camera: missing calibration, another image size, the live window).
+The beacon map was checked with automated tests on synthetic scenes: unusable frames, a damaged reference, JPEG and blur, two distant references refused, the count rules, changing scene and selecting a pile in Qt without a screen, and the webcam path with a folder of pictures as the camera (missing calibration, another image size, the live window). Since 2026-12-08 the team keeps no automated tests in the repo.
