@@ -131,24 +131,25 @@ def fitTablePose(points: np.ndarray,
     if not isCameraAbove or np.min((points @ matrix.T + translation.ravel())[:, 2]) <= 0:
         return None
 
-    # 2. Reprojection error: every corner must land close to where it was seen
-    pose: TablePose = TablePose(rotation, translation, calibration, 0)
-    errors: np.ndarray = np.linalg.norm(pose.project(points) - corners, axis=1)
-    pose.errorPx = float(np.sqrt(np.mean(errors**2)))
+    # 2. Reprojection error: every corner must land close to where it was seen. The same
+    #    projectPoints gives the derivatives that step 3 needs
+    projected, jacobian = cv2.projectPoints(points,
+                                            rotation,
+                                            translation,
+                                            calibration.cameraMatrix,
+                                            calibration.distCoeffs)
+    errors: np.ndarray = np.linalg.norm(projected.reshape(-1, 2) - corners, axis=1)
+    errorPx: float = float(np.sqrt(np.mean(errors**2)))
+    pose: TablePose = TablePose(rotation, translation, calibration, errorPx)
     if np.max(errors) > layout["maxCalibrationErrorPx"]:
         return None
 
     # 3. Uncertainty of the pose. A low reprojection error is not enough: two close markers fit
     #    well and still tilt the whole table. Linear propagation: the pose covariance is
     #    noise^2 (J^T J)^-1, with J the derivative of the projected corners with respect to the
-    #    6 pose numbers. A nearly singular J^T J means the pose is not fixed at all
-    _, jacobian = cv2.projectPoints(points,
-                                    pose.rotation,
-                                    pose.translation,
-                                    pose.calibration.cameraMatrix,
-                                    pose.calibration.distCoeffs)
-    # projectPoints puts the derivatives with respect to rvec (3) and tvec (3) in the first 6
-    # columns; the rest are for the camera matrix and the distortion
+    #    6 pose numbers. A nearly singular J^T J means the pose is not fixed at all.
+    #    projectPoints puts the derivatives with respect to rvec (3) and tvec (3) in the first 6
+    #    columns; the rest are for the camera matrix and the distortion
     poseJacobian: np.ndarray = jacobian[:, :6]
     information: np.ndarray = poseJacobian.T @ poseJacobian
     if np.linalg.cond(information) > 1e12:
@@ -168,6 +169,7 @@ def fitTablePose(points: np.ndarray,
                             & (gridPixels[:, 0] < pose.calibration.widthPx)
                             & (gridPixels[:, 1] >= 0)
                             & (gridPixels[:, 1] < pose.calibration.heightPx))
+    # A camera that sees little floor can have no grid point inside its picture
     gridPixels = gridPixels[isInside]
     if len(gridPixels) == 0:
         return None
