@@ -161,10 +161,9 @@ class LatestFrameReader:
         self.isRunning: bool = False
         self.isPaused: bool = False
         self.isStepRequested: bool = False
-        # A recorded source that ran out, and a source that failed (camera unplugged):
-        # both stop the thread
+        # A recorded source that ran out stops the thread. A failed read of a video is taken as
+        # its end (OpenCV cannot tell them apart); a live source is opened again instead
         self.hasEnded: bool = False
-        self.hasFailed: bool = False
         self.lastError: str = ""
         self.droppedCount: int = 0
 
@@ -212,6 +211,7 @@ class LatestFrameReader:
         with self.condition:
             self.isRunning = False
             self.condition.notify_all()
+        # A thread never started (or already ended) cannot be waited for: join() would fail
         if not self.thread.is_alive():
             self.frameSource.close()
             return
@@ -220,7 +220,7 @@ class LatestFrameReader:
         #    longer, the thread (a daemon) closes the source on its own when it ends
         self.thread.join(timeout=2 * self.frameSource.config.streamTimeoutMs / 1000 + 1.0)
 
-    # Body of the thread: read, keep the newest, repeat until stopped, ended or failed.
+    # Body of the thread: read, keep the newest, repeat until stopped or the recording ends.
     # One bad read must not end the vision of a match: a stream or a camera is opened again
     # (a cut Wi-Fi, a USB hiccup), and an unreadable picture of a folder is skipped.
     def _readLoop(self) -> None:
@@ -264,22 +264,14 @@ class LatestFrameReader:
                     if not self.isRunning:
                         break
 
-                # Any other recorded source cannot be read again: the thread stops
-                elif not mode.isLive:
-                    self.hasFailed = True
-                    break
-
                 # A live source is opened again (at most streamTimeoutMs). A refused connection
                 # fails at once, so then wait reconnectDelayMs, a wait that stop() wakes up
-                else:
-                    if self.isRunning:
-                        self.frameSource.close()
-                        if not self.frameSource.open():
-                            delaySeconds: float = self.frameSource.config.reconnectDelayMs / 1000
-                            with self.condition:
-                                self.condition.wait(timeout=delaySeconds)
-                    if not self.isRunning:
-                        break
+                elif self.isRunning:
+                    self.frameSource.close()
+                    if not self.frameSource.open():
+                        delaySeconds: float = self.frameSource.config.reconnectDelayMs / 1000
+                        with self.condition:
+                            self.condition.wait(timeout=delaySeconds)
 
             # 4. Keep it as the newest one; a frame nobody took is counted as dropped.
             #    Images arrive again: an old error (a cut that was reconnected) is no longer true
